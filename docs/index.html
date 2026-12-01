@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>@cyanmycelium/mcp-broker - one MCP surface, from the simulator to the field</title>
-  <meta name="description" content="Puts many MCP servers behind one host and one port: browsers, ESP32 boards, Unreal Engine simulations and stdio tools publish into named slots, and any standard MCP client reaches each one, or all of them aggregated, over Streamable HTTP, SSE, WebSocket or stdio." />
+  <title>@cyanmycelium/mcp-broker - one MCP endpoint for agents, harnesses and the web</title>
+  <meta name="description" content="One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, stdio tools and devices publish into named slots, and any MCP client reaches each one over Streamable HTTP, SSE, WebSocket or stdio, with identity, authorization and audit decided in one place." />
   <link rel="canonical" href="https://pandagaume.github.io/mcp-broker/" />
   <link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt" />
   <link rel="alternate" type="text/markdown" title="Architecture for agents" href="agents/architecture.md" />
@@ -14,7 +14,7 @@
     "@type": "SoftwareSourceCode",
     "name": "mcp-broker",
     "alternateName": "@cyanmycelium/mcp-broker",
-    "description": "Puts many MCP servers behind one host and one port: browsers, ESP32 boards, Unreal Engine simulations and stdio tools publish into named slots, and any standard MCP client reaches each one, or all of them aggregated, over Streamable HTTP, SSE, WebSocket or stdio.",
+    "description": "One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, stdio tools and devices publish into named slots, and any MCP client reaches each one over Streamable HTTP, SSE, WebSocket or stdio, with identity, authorization and audit decided in one place.",
     "url": "https://pandagaume.github.io/mcp-broker/",
     "codeRepository": "https://github.com/pandaGaume/mcp-broker",
     "programmingLanguage": [
@@ -29,10 +29,14 @@
       "Model Context Protocol",
       "MCP",
       "broker",
+      "AI agents",
+      "agent harness",
+      "agentic web",
+      "WebMCP",
+      "multi-agent",
+      "authorization",
       "WebSocket",
-      "ESP32",
-      "Unreal Engine",
-      "authorization"
+      "ESP32"
     ],
     "author": {
       "@type": "Person",
@@ -109,11 +113,11 @@
     </a>
     <nav class="topbar-links">
       <a href="#why">Why</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#quick-start">Quick start</a>
-      <a href="#grammar">Grammar</a>
+      <a href="#quick-start">Harness</a>
+      <a href="#agentic-web">Web</a>
+      <a href="#rooms">Rooms</a>
+      <a href="#governance">Governance</a>
       <a href="#sim2world">Sim → World</a>
-      <a href="#install">Install</a>
       <a class="news-link" href="mhs.html">MHS</a>
       <a href="demo-motor.html">Demo</a>
       <a href="agents/architecture.html">For agents</a>
@@ -129,7 +133,7 @@
   <div class="shell">
     <div class="hero-mark"><img src="assets/logo.png" alt="" /></div>
 
-    <div class="eyebrow"><span class="dot"></span>model context protocol · websocket broker · <span data-version="broker-minor">v1.15</span></div>
+    <div class="eyebrow"><span class="dot"></span>model context protocol · agents &amp; harnesses · open agentic web · <span data-version="broker-minor">v1.15</span></div>
 
     <a class="newsflash" href="mhs.html">
       <span class="nf-tag">New</span>
@@ -141,15 +145,16 @@
       <span class="at">@</span>cyanmycelium<span class="sl">/</span>mcp-broker
     </h1>
 
-    <p class="hero-sub">Puts many MCP servers behind one host and one port: browsers, ESP32 boards, Unreal Engine simulations and stdio tools publish into named slots, and any standard MCP client reaches each one, or all of them aggregated, over Streamable HTTP, SSE, WebSocket or stdio.</p>
+    <p class="hero-sub">One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, stdio tools and devices publish into named slots, and any MCP client reaches each one over Streamable HTTP, SSE, WebSocket or stdio, with identity, authorization and audit decided in one place.</p>
 
     <div class="badges">
       <span class="badge accent"><span class="k">status</span><span class="v" data-version="broker-minor">v1.15</span></span>
       <span class="badge"><span class="k">npm</span><span class="v" data-version="broker">v1.15.0</span></span>
-      <span class="badge"><span class="k">device</span><span class="v">ESP32 · UE5 · C99</span></span>
+      <span class="badge"><span class="k">clients</span><span class="v">Claude Code · Desktop · any MCP</span></span>
+      <span class="badge"><span class="k">web</span><span class="v">WebMCP bridge</span></span>
       <span class="badge"><span class="k">license</span><span class="v">Apache-2.0</span></span>
       <span class="badge"><span class="k">node</span><span class="v">≥&nbsp;20.11</span></span>
-      <span class="badge"><span class="k">C#</span><span class="v">provider</span></span>
+      <span class="badge"><span class="k">providers</span><span class="v">TS · Python · C# · C99</span></span>
     </div>
 
     <div class="hero-cta">
@@ -170,65 +175,231 @@
 <section id="why">
   <div class="shell">
     <div class="section-num">01 - Motivation</div>
-    <h2>One MCP server is rarely enough</h2>
+    <h2>An agent is worth what it can reach</h2>
 
-    <p class="intro">Real-world MCP deployments don't consist of a single isolated server. An organization typically needs to expose, behind one address:</p>
+    <p class="intro">A harness (Claude Code, Claude Desktop, Codex, or your own agent loop) that talks to ten MCP servers ends up with ten config entries, ten credentials, ten processes to start in the right order, and no single place that decides what the agent may do. What it needs most is often what it cannot launch at all:</p>
 
     <ol class="why">
-      <li>
-        <span class="why-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="3" rx="0.5"/><rect x="2" y="10" width="12" height="3" rx="0.5"/><circle cx="4.5" cy="4.5" r="0.6" fill="currentColor"/><circle cx="4.5" cy="11.5" r="0.6" fill="currentColor"/></svg>
-        </span>
-        <span class="why-body">
-          <b>Industrial assets</b> - PLCs, SCADA, machine telemetry - wrapped as MCP servers, each speaking its own protocol behind the wrapper.
-        </span>
-      </li>
-      <li>
-        <span class="why-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3.5 3.5l2.5 2.5M10 10l2.5 2.5M12.5 3.5L10 6M6 10l-2.5 2.5"/><circle cx="8" cy="8" r="1.6"/></svg>
-        </span>
-        <span class="why-body">
-          <b>Sensors and data sources</b> the agent can query on demand, often living on different networks with different latencies.
-        </span>
-      </li>
-      <li>
-        <span class="why-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
-        </span>
-        <span class="why-body">
-          <b>Agent hosts</b> - micro-containers, headless engines, RPA bots - reachable as tools rather than monolithic services.
-        </span>
-      </li>
-      <li>
-        <span class="why-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M6 8h4M8 6v4"/></svg>
-        </span>
-        <span class="why-body">
-          <b>Browser-side providers</b> (3D scenes, web apps) that cannot listen on a port and need an external broker to relay JSON-RPC frames.
-        </span>
-      </li>
       <li>
         <span class="why-icon" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4" cy="8" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="12" cy="12" r="2"/><path d="M6 8h4M6 8l4-4M6 8l4 4"/></svg>
         </span>
         <span class="why-body">
-          <b>One client, many providers</b> - Claude, MCP Inspector, custom agents should reach any of them through a single URL instead of juggling N configurations.
+          <b>Every capability, one endpoint</b>: a named slot per MCP server at <code class="inline">/&lt;slot&gt;/mcp</code>, one host, one port. The harness is configured once, and a slot answers before its provider arrives.
+        </span>
+      </li>
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 6h10"/></svg>
+        </span>
+        <span class="why-body">
+          <b>The web page as a tool</b>: the tab a user has open holds its DOM, its canvas, its signed-in session. It publishes them outbound into a slot, and WebMCP pages reach every MCP agent.
+        </span>
+      </li>
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h9v6H6l-3 2.5V9H2z"/><path d="M11 6h3v6h-1v2l-2.5-2H7"/></svg>
+        </span>
+        <span class="why-body">
+          <b>Agents in the same room</b>: agents converse in a shared slot, each from its own harness, with its own sandbox and approvals, woken by MCP Events instead of a request held open.
+        </span>
+      </li>
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5l5.5 2v4c0 3.2-2.3 5.8-5.5 7-3.2-1.2-5.5-3.8-5.5-7v-4z"/><path d="M5.5 8l1.8 1.8L10.8 6.3"/></svg>
+        </span>
+        <span class="why-body">
+          <b>One place that decides</b>: an identity per caller and per provider, authorization declared by the provider and decided by the broker, limits, budgets and an audit of every decision.
+        </span>
+      </li>
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="3" rx="0.5"/><rect x="2" y="10" width="12" height="3" rx="0.5"/><circle cx="4.5" cy="4.5" r="0.6" fill="currentColor"/><circle cx="4.5" cy="11.5" r="0.6" fill="currentColor"/></svg>
+        </span>
+        <span class="why-body">
+          <b>Services, tools and devices</b>: stdio tools the broker spawns, remote servers it dials, signed <code class="inline">.mcpb</code> bundles, and providers in Python, C#, or C99 down to a microcontroller.
         </span>
       </li>
     </ol>
 
     <div class="conclusion">
-      <code class="inline">@cyanmycelium/mcp-broker</code> is the relay layer that
-      lets all of those connect to a central point and be reached by MCP clients
-      without each client having to know every backend.
+      <code class="inline">@cyanmycelium/mcp-broker</code> is the one endpoint an agent needs:
+      every slot it may use, reached the same way, decided in one place, and
+      described by the broker itself over MCP.
     </div>
+  </div>
+</section>
+
+<!-- ======================= CONNECT A HARNESS (QUICK START) ============= -->
+<section id="quick-start">
+  <div class="shell">
+    <div class="section-num">02 - Connect a harness</div>
+    <h2>From zero to an agent with tools</h2>
+
+    <p class="intro">No installation step. The broker is a CLI; <code class="inline">npx</code> runs the latest published version and listens on <code class="inline">http://localhost:3000</code>.</p>
+
+    <div class="code-wrap">
+      <div class="code-head">
+        <span class="lang">Shell</span>
+        <button class="copy-btn" data-copy-block>Copy</button>
+      </div>
+<pre><code><span class="tk-pu">$</span> <span class="tk-f">npx</span> <span class="tk-s">@cyanmycelium/mcp-broker</span>
+</code></pre>
+    </div>
+
+    <p>A harness that speaks Streamable HTTP points straight at the slots it needs. In Claude Code, one <code class="inline">.mcp.json</code> entry per slot:</p>
+
+    <div class="code-wrap">
+      <div class="code-head">
+        <span class="lang">JSON · .mcp.json</span>
+        <button class="copy-btn" data-copy-block>Copy</button>
+      </div>
+<pre><code><span class="tk-pu">{</span>
+  <span class="tk-p">"mcpServers"</span><span class="tk-pu">: {</span>
+    <span class="tk-p">"page"</span><span class="tk-pu">:</span>   <span class="tk-pu">{</span> <span class="tk-p">"type"</span><span class="tk-pu">:</span> <span class="tk-s">"http"</span><span class="tk-pu">,</span> <span class="tk-p">"url"</span><span class="tk-pu">:</span> <span class="tk-s">"http://127.0.0.1:3000/page/mcp"</span> <span class="tk-pu">},</span>
+    <span class="tk-p">"room"</span><span class="tk-pu">:</span>   <span class="tk-pu">{</span> <span class="tk-p">"type"</span><span class="tk-pu">:</span> <span class="tk-s">"http"</span><span class="tk-pu">,</span> <span class="tk-p">"url"</span><span class="tk-pu">:</span> <span class="tk-s">"http://127.0.0.1:3000/room/mcp"</span> <span class="tk-pu">},</span>
+    <span class="tk-p">"broker"</span><span class="tk-pu">:</span> <span class="tk-pu">{</span> <span class="tk-p">"type"</span><span class="tk-pu">:</span> <span class="tk-s">"http"</span><span class="tk-pu">,</span> <span class="tk-p">"url"</span><span class="tk-pu">:</span> <span class="tk-s">"http://127.0.0.1:3000/_broker/mcp"</span> <span class="tk-pu">}</span>
+  <span class="tk-pu">}</span>
+<span class="tk-pu">}</span>
+</code></pre>
+    </div>
+
+    <p>A stdio-only host such as Claude Desktop launches the broker itself with <code class="inline">MCP_BROKER_STDIO_PROVIDER=&lt;slot&gt;</code>; the <code class="inline">_all</code> slot aggregates the tools and prompts of every provider that opted in, for one entry that follows a changing set of providers. Then any MCP server publishes into a slot from wherever it runs, as long as it can open a WebSocket back to the broker:</p>
+
+    <div class="code-wrap">
+      <div class="code-head">
+        <span class="lang">TypeScript · provider.ts</span>
+        <button class="copy-btn" data-copy-block>Copy</button>
+      </div>
+<pre><code><span class="tk-k">import</span> <span class="tk-pu">{</span> <span class="tk-t">DirectTransport</span> <span class="tk-pu">}</span> <span class="tk-k">from</span> <span class="tk-s">'@cyanmycelium/mcp-broker-provider'</span>
+<span class="tk-k">import</span> <span class="tk-pu">{</span> <span class="tk-t">McpServerBuilder</span> <span class="tk-pu">}</span> <span class="tk-k">from</span> <span class="tk-s">'@cyanmycelium/mcp-core'</span>
+
+<span class="tk-k">const</span> <span class="tk-p">transport</span> <span class="tk-pu">=</span> <span class="tk-k">new</span> <span class="tk-t">DirectTransport</span><span class="tk-pu">(</span><span class="tk-s">'ws://localhost:3000/provider/page'</span><span class="tk-pu">)</span>   <span class="tk-c">// the slot name</span>
+<span class="tk-k">const</span> <span class="tk-p">server</span> <span class="tk-pu">=</span> <span class="tk-k">new</span> <span class="tk-t">McpServerBuilder</span><span class="tk-pu">()</span>
+  <span class="tk-pu">.</span><span class="tk-f">withName</span><span class="tk-pu">(</span><span class="tk-s">'page'</span><span class="tk-pu">)</span>
+  <span class="tk-pu">.</span><span class="tk-f">withTransport</span><span class="tk-pu">(</span><span class="tk-p">transport</span><span class="tk-pu">)</span>
+  <span class="tk-pu">.</span><span class="tk-f">register</span><span class="tk-pu">(</span><span class="tk-c">/* behaviors */</span><span class="tk-pu">)</span>
+  <span class="tk-pu">.</span><span class="tk-f">build</span><span class="tk-pu">()</span>
+
+<span class="tk-k">await</span> <span class="tk-p">server</span><span class="tk-pu">.</span><span class="tk-f">start</span><span class="tk-pu">()</span>
+</code></pre>
+    </div>
+
+    <p>The agent reaches those tools at <code class="inline">http://localhost:3000/page/mcp</code>. The transport and the URL path are a matched pair: <code class="inline">DirectTransport</code> with <code class="inline">/provider/&lt;name&gt;</code>, <code class="inline">MultiplexTransport</code> with <code class="inline">/providers</code>. <a href="https://github.com/pandaGaume/mcp-broker/blob/main/AGENTS.md" target="_blank" rel="noopener">AGENTS.md</a> has every configuration, copy-pasteable.</p>
+  </div>
+</section>
+
+<!-- ============================ AGENTIC WEB ============================ -->
+<section id="agentic-web">
+  <div class="shell">
+    <div class="section-num">03 - Open agentic web</div>
+    <h2>The web page as an MCP server</h2>
+
+    <p class="intro">Agents need pages they can use, not only read. A browser tab cannot listen on a port, so it connects outbound to a slot and the broker relays every MCP client to it. <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener">WebMCP</a>, the browser-native form of the same idea, is bridged in both directions by <code class="inline">@cyanmycelium/mcp-core/web</code>.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 30%;">The page has</th>
+            <th style="width: 30%;">It uses</th>
+            <th style="width: 40%;">Who reaches it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>An MCP server of its own (a 3D scene, a web app, a canvas)</td>
+            <td><code>DirectTransport</code> or <code>MultiplexTransport</code></td>
+            <td>Any MCP client, at <code>/&lt;slot&gt;/mcp</code>: Claude Code, Claude Desktop, custom agents.</td>
+          </tr>
+          <tr>
+            <td>Tools registered with WebMCP (<code>document.modelContext</code>)</td>
+            <td><code>WebMcpAdapter</code> + <code>WebMcpBehavior</code>, published into a slot</td>
+            <td>Any MCP client; the tools stay live as the page registers and drops them.</td>
+          </tr>
+          <tr>
+            <td>An MCP server whose tools the browser's own agent should see</td>
+            <td><code>WebMcpExporter</code></td>
+            <td>The browser's agent, through WebMCP, grammars and <code>isError</code> results included.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>A page written for WebMCP becomes reachable by every MCP agent, and an MCP server becomes usable by the browser's agent, with the broker as the way out of the tab. WebMCP follows a W3C Community Group draft and is experimental. The <a href="https://github.com/pandaGaume/mcp-broker/tree/main/samples/browser-provider" target="_blank" rel="noopener">browser-provider sample</a> runs end to end and marks inline the four choices that fail silently.</p>
+  </div>
+</section>
+
+<!-- ============================ AGENT ROOMS ============================ -->
+<section id="rooms">
+  <div class="shell">
+    <div class="section-num">04 - Agents in the same room</div>
+    <h2>Agents meet in a slot, they do not nest</h2>
+
+    <p class="intro">Agents talk to each other through the broker without one wrapping the other. Each stays in its own harness, with its own sandbox, its own login and its own approvals, and joins a shared slot as an ordinary MCP client: a chat room. The room is a provider like any other; the broker supplies what it needs.</p>
+
+    <ol class="why">
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H7l-3 2.5V11H2z"/></svg>
+        </span>
+        <span class="why-body">
+          <b>A message is a tool call</b>, addressed to one agent or to the whole room. Its author is the identity the broker authenticated, not a name the agent typed.
+        </span>
+      </li>
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2v2M8 12v2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M2 8h2M12 8h2"/><circle cx="8" cy="8" r="2.4"/></svg>
+        </span>
+        <span class="why-body">
+          <b>Waking is the hard part</b>: nothing in MCP starts a model turn. Protocol 2026-07-28 and MCP Events cross the broker over Streamable HTTP, so an agent follows the room by subscription; a host that cannot listen falls back to a long-poll.
+        </span>
+      </li>
+      <li>
+        <span class="why-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5l5.5 2v4c0 3.2-2.3 5.8-5.5 7-3.2-1.2-5.5-3.8-5.5-7v-4z"/></svg>
+        </span>
+        <span class="why-body">
+          <b>The same policy</b> that governs tools governs who may read and post in which room.
+        </span>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============================ GOVERNANCE ============================= -->
+<section id="governance">
+  <div class="shell">
+    <div class="section-num">05 - Governance</div>
+    <h2>One place that decides what agents do</h2>
+
+    <p class="intro">An agent acts with someone's authority, and the broker is where that is checked. All of it is optional: without a security file nothing is enforced, which suits local development.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 22%;">Question</th>
+            <th>What the broker does</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Who is calling?</td><td>OAuth 2.1 resource server for clients; a secret and an identity of its own for each provider; protected slots that only the identities named in the security file may publish or call.</td></tr>
+          <tr><td>May they?</td><td>Providers declare their resources, capabilities and engineering limits; the broker decides each call with roles, inherited permissions and explicit deny.</td></tr>
+          <tr><td>How much?</td><td>Budgets and concurrency limits per resource, intersected across provider and operator rules.</td></tr>
+          <tr><td>What happened?</td><td>Every decision and every reported result is audited, linked to a W3C trace that crosses into the provider.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Details in <a href="https://github.com/pandaGaume/mcp-broker/blob/main/docs/authorization.md" target="_blank" rel="noopener">authorization</a>, <a href="https://github.com/pandaGaume/mcp-broker/blob/main/docs/hierarchical-authorization.md" target="_blank" rel="noopener">hierarchical authorization</a> and <a href="https://github.com/pandaGaume/mcp-broker/blob/main/docs/telemetry.md" target="_blank" rel="noopener">telemetry</a>.</p>
   </div>
 </section>
 
 <!-- ============================ ARCHITECTURE =========================== -->
 <section id="architecture">
   <div class="shell">
-    <div class="section-num">02 - Architecture</div>
+    <div class="section-num">06 - Architecture</div>
     <h2>Three roles, one process</h2>
 
     <p class="intro">The broker sits between two populations and translates framing where needed. Each provider gets an isolated slot with its own pending requests and notification streams.</p>
@@ -240,7 +411,7 @@
           <span class="stack-layer-idx">01</span>
           <span class="stack-layer-name">PROVIDERS</span>
         </div>
-        <div class="stack-layer-body">Industrial assets, sensors, agent hosts, browser scenes - connect inbound over WebSocket (dedicated or multiplexed) or are spawned as stdio child processes.</div>
+        <div class="stack-layer-body">Web pages, chat rooms, services, stdio tools, remote MCP servers, devices and simulators: they connect inbound over WebSocket (dedicated or multiplexed), are spawned as stdio children, are dialed by the broker, or run from signed <code>.mcpb</code> bundles.</div>
       </div>
       <div class="stack-arrow" aria-hidden="true">
         <svg width="14" height="22" viewBox="0 0 14 22"><path d="M7 0v18M2 14l5 5 5-5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -251,7 +422,7 @@
           <span class="stack-layer-idx">02</span>
           <span class="stack-layer-name">BROKER</span>
         </div>
-        <div class="stack-layer-body">Named slots, JSON-RPC routing, per-session pending maps, notification broadcast, TLS, optional static mounts. One process, lazy state, no shared store between providers.</div>
+        <div class="stack-layer-body">Named slots, JSON-RPC routing, per-session pending maps, addressed resource updates, Events, identities, decisions and audit, TLS, optional static mounts. One process, lazy state, no shared store between providers.</div>
       </div>
       <div class="stack-arrow" aria-hidden="true">
         <svg width="14" height="22" viewBox="0 0 14 22"><path d="M7 0v18M2 14l5 5 5-5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -262,24 +433,24 @@
           <span class="stack-layer-idx">03</span>
           <span class="stack-layer-name">CLIENTS</span>
         </div>
-        <div class="stack-layer-body">Claude Desktop (stdio bridge), MCP Inspector (Streamable HTTP), legacy Claude (SSE), custom agents (raw WebSocket). All target a provider by name through a single host.</div>
+        <div class="stack-layer-body">Agents and their harnesses: Claude Code and any Streamable HTTP host, Claude Desktop through the stdio bridge, MCP Inspector, custom agent loops over WebSocket or SSE. All target a slot by name through a single host.</div>
       </div>
 
     </div>
 
-    <p class="caption">Each slot is created lazily the first time any client references a provider name - even before that provider's WebSocket connects. While disconnected, the broker responds with a JSON-RPC error on the client's transport.</p>
+    <p class="caption">Each slot is created lazily the first time any client references it, even before its provider connects. Until then the broker answers <code class="inline">initialize</code> itself and lists nothing; when the provider attaches, the broker sends <code class="inline">notifications/tools/list_changed</code> and the client re-reads. Only calls fail meanwhile.</p>
   </div>
 </section>
 
 <!-- ============================ TRANSPORTS ============================= -->
 <section id="transports">
   <div class="shell">
-    <div class="section-num">03 - Transports</div>
+    <div class="section-num">07 - Transports</div>
     <h2>Asymmetric by design</h2>
 
-    <p class="intro">A provider speaks WebSocket; a client speaks SSE on the same slot. The broker translates framing without the participants knowing about each other.</p>
+    <p class="intro">A provider speaks WebSocket; a client speaks Streamable HTTP on the same slot. The broker translates framing without the participants knowing about each other.</p>
 
-    <h3><span class="h3-num">3.1</span>Provider side (inbound)</h3>
+    <h3><span class="h3-num">7.1</span>Provider side (inbound)</h3>
     <div class="table-wrap">
       <table>
         <thead>
@@ -293,23 +464,28 @@
           <tr>
             <td><code>Dedicated WS</code></td>
             <td><code>ws[s]://broker/provider/&lt;name&gt;</code></td>
-            <td>One provider, one socket. The default for in-process MCP servers.</td>
+            <td>One provider, one socket. The default for a web page or an app hosting one MCP server.</td>
           </tr>
           <tr>
             <td><code>Multiplexed WS</code></td>
             <td><code>ws[s]://broker/providers</code></td>
-            <td>One socket carries N providers via <code>{ provider, payload }</code> envelopes. For micro-frontend or many-scene browser apps.</td>
+            <td>One socket carries N providers via <code>{ provider, payload }</code> envelopes. For micro-frontends, many-scene browser apps, engines.</td>
           </tr>
           <tr>
             <td><code>Stdio upstream</code></td>
             <td>broker spawns child process</td>
             <td>The broker manages the lifecycle of a local stdio MCP server. Configured at startup.</td>
           </tr>
+          <tr>
+            <td><code>Remote server</code></td>
+            <td>broker dials out</td>
+            <td>The broker fronts an existing remote MCP server (<code>mcpServers[]</code>), or runs a signed <code>.mcpb</code> bundle (<code>mcpbBundles[]</code>).</td>
+          </tr>
         </tbody>
       </table>
     </div>
 
-    <h3><span class="h3-num">3.2</span>Client side (outbound)</h3>
+    <h3><span class="h3-num">7.2</span>Client side (outbound)</h3>
     <div class="table-wrap">
       <table>
         <thead>
@@ -323,7 +499,7 @@
           <tr>
             <td><code>Streamable HTTP</code></td>
             <td><code>POST/GET /&lt;name&gt;/mcp</code></td>
-            <td>MCP 2025-03-26. MCP Inspector and modern SDKs.</td>
+            <td>Claude Code, MCP Inspector, modern SDKs. Protocol 2026-07-28 (stateless, Events) is relayed here.</td>
           </tr>
           <tr>
             <td><code>Raw WebSocket</code></td>
@@ -333,12 +509,12 @@
           <tr>
             <td><code>Legacy SSE</code></td>
             <td><code>GET /&lt;name&gt;/sse</code> + <code>POST /&lt;name&gt;/messages</code></td>
-            <td>Older Claude transport. Still widely deployed.</td>
+            <td>Older clients. Still widely deployed.</td>
           </tr>
           <tr>
             <td><code>Stdio bridge</code></td>
             <td>broker reads stdin, writes stdout</td>
-            <td>Claude Desktop wrapping the broker as a stdio MCP server pointing at one provider.</td>
+            <td>Claude Desktop wrapping the broker as a stdio MCP server pointing at one slot.</td>
           </tr>
         </tbody>
       </table>
@@ -346,62 +522,13 @@
   </div>
 </section>
 
-<!-- ============================ QUICK START ============================ -->
-<section id="quick-start">
-  <div class="shell">
-    <div class="section-num">04 - Quick start</div>
-    <h2>From zero to a connected client</h2>
-
-    <p class="intro">No installation step. The broker is a CLI; <code class="inline">npx</code> runs the latest published version.</p>
-
-    <div class="code-wrap">
-      <div class="code-head">
-        <span class="lang">Shell</span>
-        <button class="copy-btn" data-copy-block>Copy</button>
-      </div>
-<pre><code><span class="tk-pu">$</span> <span class="tk-f">npx</span> <span class="tk-s">@cyanmycelium/mcp-broker</span>
-
-⚙️  mcp-broker started
-────────────────────────────────────────────────────────────────
-📡  Provider WebSocket   ws://localhost:3000/provider/&lt;name&gt;
-🔌  MCP (Streamable HTTP) http://localhost:3000/&lt;name&gt;/mcp
-📺  Legacy SSE            http://localhost:3000/&lt;name&gt;/sse
-────────────────────────────────────────────────────────────────
-</code></pre>
-    </div>
-
-    <p>Then point any MCP provider at the WS endpoint, and any MCP client at the HTTP one:</p>
-
-    <div class="code-wrap">
-      <div class="code-head">
-        <span class="lang">TypeScript · provider.ts</span>
-        <button class="copy-btn" data-copy-block>Copy</button>
-      </div>
-<pre><code><span class="tk-c">// Inside any MCP server (uses @cyanmycelium/mcp-core or any SDK).</span>
-<span class="tk-k">import</span> <span class="tk-pu">{</span> <span class="tk-t">McpServerBuilder</span><span class="tk-pu">,</span> <span class="tk-t">DirectTransport</span> <span class="tk-pu">}</span> <span class="tk-k">from</span> <span class="tk-s">'@cyanmycelium/mcp-core/server'</span>
-
-<span class="tk-k">const</span> <span class="tk-p">server</span> <span class="tk-pu">=</span> <span class="tk-k">new</span> <span class="tk-t">McpServerBuilder</span><span class="tk-pu">()</span>
-  <span class="tk-pu">.</span><span class="tk-f">withName</span><span class="tk-pu">(</span><span class="tk-s">'my-provider'</span><span class="tk-pu">)</span>          <span class="tk-c">// the slot name on the broker</span>
-  <span class="tk-pu">.</span><span class="tk-f">withTransport</span><span class="tk-pu">(</span><span class="tk-k">new</span> <span class="tk-t">DirectTransport</span><span class="tk-pu">(</span>
-    <span class="tk-s">'ws://localhost:3000/provider/my-provider'</span>
-  <span class="tk-pu">))</span>
-  <span class="tk-pu">.</span><span class="tk-f">build</span><span class="tk-pu">()</span>
-
-<span class="tk-k">await</span> <span class="tk-p">server</span><span class="tk-pu">.</span><span class="tk-f">start</span><span class="tk-pu">()</span>
-</code></pre>
-    </div>
-
-    <p>The MCP client (Claude Desktop, MCP Inspector, custom) now reaches your tools at <code class="inline">http://localhost:3000/my-provider/mcp</code>. The provider can run anywhere - browser, container, edge - as long as it can open a WebSocket back to the broker.</p>
-  </div>
-</section>
-
 <!-- ========================== SELF-INTROSPECTION ======================= -->
 <section id="self-introspection">
   <div class="shell">
-    <div class="section-num">05 - Self-introspection</div>
+    <div class="section-num">08 - Self-introspection</div>
     <h2>The broker is itself an MCP server</h2>
 
-    <p class="intro">When the broker starts, it registers <strong>itself</strong> under the reserved slot <code class="inline">_broker</code>. Any MCP client can connect to <code class="inline">http://&lt;host&gt;/_broker/mcp</code> and discover the broker's own state through standard MCP tools - no out-of-band documentation, no admin protocol to learn.</p>
+    <p class="intro">When the broker starts, it registers <strong>itself</strong> under the reserved slot <code class="inline">_broker</code>. Any MCP client can connect to <code class="inline">http://&lt;host&gt;/_broker/mcp</code> and discover the broker's own state through standard MCP tools: no out-of-band documentation, no admin protocol to learn. An agent can wire, configure and debug the broker on its own.</p>
 
     <div class="table-wrap">
       <table>
@@ -424,6 +551,14 @@
             <td><code>provider_status</code></td>
             <td>Detail of one slot identified by name.</td>
           </tr>
+          <tr>
+            <td><code>broker_guide</code></td>
+            <td>The integration guide, generated from the broker's source with the deployment's effective configuration: publishing a provider, connecting a client, host configuration, deployment, troubleshooting.</td>
+          </tr>
+          <tr>
+            <td><code>broker_diagnose</code></td>
+            <td>Live state plus the problems the broker can prove, each with its symptom, evidence and fix.</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -440,7 +575,7 @@
 <span class="tk-pu">→</span> <span class="tk-f">tools/call</span> <span class="tk-pu">{</span> <span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">"broker_info"</span> <span class="tk-pu">}</span>
 <span class="tk-pu">← {</span>
   <span class="tk-p">name</span><span class="tk-pu">:</span>          <span class="tk-s">"@cyanmycelium/mcp-broker"</span><span class="tk-pu">,</span>
-  <span class="tk-p">version</span><span class="tk-pu">:</span>       <span class="tk-s">"0.1.0"</span><span class="tk-pu">,</span>
+  <span class="tk-p">version</span><span class="tk-pu">:</span>       <span class="tk-s">"1.15.0"</span><span class="tk-pu">,</span>
   <span class="tk-p">uptimeSeconds</span><span class="tk-pu">:</span> <span class="tk-n">128</span><span class="tk-pu">,</span>
   <span class="tk-p">port</span><span class="tk-pu">:</span>          <span class="tk-n">3000</span><span class="tk-pu">,</span>
   <span class="tk-p">tls</span><span class="tk-pu">:</span>           <span class="tk-k">false</span>
@@ -451,8 +586,8 @@
   <span class="tk-p">count</span><span class="tk-pu">:</span> <span class="tk-n">3</span><span class="tk-pu">,</span>
   <span class="tk-p">providers</span><span class="tk-pu">: [</span>
     <span class="tk-pu">{ </span><span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">"_broker"</span><span class="tk-pu">,       </span><span class="tk-p">transport</span><span class="tk-pu">:</span> <span class="tk-s">"loopback"</span><span class="tk-pu">, </span><span class="tk-p">connected</span><span class="tk-pu">:</span> <span class="tk-k">true</span> <span class="tk-pu">},</span>
-    <span class="tk-pu">{ </span><span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">"babylon-scene"</span><span class="tk-pu">, </span><span class="tk-p">transport</span><span class="tk-pu">:</span> <span class="tk-s">"ws"</span><span class="tk-pu">,       </span><span class="tk-p">connected</span><span class="tk-pu">:</span> <span class="tk-k">true</span> <span class="tk-pu">},</span>
-    <span class="tk-pu">{ </span><span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">"scene-2"</span><span class="tk-pu">,       </span><span class="tk-p">transport</span><span class="tk-pu">:</span> <span class="tk-s">"ws"</span><span class="tk-pu">,       </span><span class="tk-p">connected</span><span class="tk-pu">:</span> <span class="tk-k">true</span> <span class="tk-pu">}</span>
+    <span class="tk-pu">{ </span><span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">"page"</span><span class="tk-pu">,          </span><span class="tk-p">transport</span><span class="tk-pu">:</span> <span class="tk-s">"ws"</span><span class="tk-pu">,       </span><span class="tk-p">connected</span><span class="tk-pu">:</span> <span class="tk-k">true</span> <span class="tk-pu">},</span>
+    <span class="tk-pu">{ </span><span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">"room"</span><span class="tk-pu">,          </span><span class="tk-p">transport</span><span class="tk-pu">:</span> <span class="tk-s">"ws"</span><span class="tk-pu">,       </span><span class="tk-p">connected</span><span class="tk-pu">:</span> <span class="tk-k">true</span> <span class="tk-pu">}</span>
   <span class="tk-pu">]</span>
 <span class="tk-pu">}</span>
 </code></pre>
@@ -467,7 +602,7 @@
 <!-- ============================= GRAMMAR LAYER ========================= -->
 <section id="grammar">
   <div class="shell">
-    <div class="section-num">06 - Grammar layer</div>
+    <div class="section-num">09 - Grammar layer</div>
     <h2>The broker's own tools, described per client family and per locale</h2>
 
     <p class="intro">The descriptions of the broker's own surface, the <code class="inline">_broker</code> tools, resources and resource templates, live in JSON files, not in the code. The broker ships a matrix of grammars indexed by <code class="inline">(userAgent, locale)</code> and resolves one combination per session: the client family from <code class="inline">clientInfo.name</code> at <code class="inline">initialize</code>, the locale from the deployment (<code class="inline">MCP_BROKER_LOCALE</code>, or <code class="inline">locale</code> in <code class="inline">config.json</code>). Provider tools are not touched: what a provider publishes in <code class="inline">tools/list</code> is what the client sees, on its own slot and in <code class="inline">_all</code>.</p>
@@ -507,7 +642,7 @@
 
     <p>Each filled cell is one JSON file at <code class="inline">grammars/&lt;userAgent&gt;/&lt;locale&gt;.json</code>. Missing cells cascade: <code class="inline">claude:zh</code> → <code class="inline">default:zh</code> → <code class="inline">claude:en</code> → <code class="inline">default:en</code>. A new locale is a file: drop <code class="inline">default/de.json</code> and set <code class="inline">MCP_BROKER_LOCALE=de</code>. A new client family is a file plus one entry in the resolver's <code class="inline">agents</code> table, which maps substrings of <code class="inline">clientInfo.name</code> to a family (<code class="inline">claude</code>, <code class="inline">gpt</code>, <code class="inline">mistral</code>, <code class="inline">copilot</code> out of the box; anything else resolves to <code class="inline">default</code>). That table, and a per-client <code class="inline">localeSource</code> if one deployment must serve several languages, are set through <code class="inline">grammarResolverOptions</code> when the broker is embedded.</p>
 
-    <h3><span class="h3-num">6.1</span>Shape of a grammar file</h3>
+    <h3><span class="h3-num">9.1</span>Shape of a grammar file</h3>
 
     <div class="code-wrap">
       <div class="code-head">
@@ -542,7 +677,7 @@
 </code></pre>
     </div>
 
-    <h3><span class="h3-num">6.2</span>Local overrides without forking</h3>
+    <h3><span class="h3-num">9.2</span>Local overrides without forking</h3>
 
     <p>Need to retune a Claude-French description for your organization? Drop a file in <code class="inline">.mcp-broker/grammars/claude/fr.json</code> with <strong>only</strong> the entries you want to change:</p>
 
@@ -570,7 +705,7 @@
 <!-- ============================ PROGRAMMATIC =========================== -->
 <section id="programmatic">
   <div class="shell">
-    <div class="section-num">07 - Programmatic API</div>
+    <div class="section-num">10 - Programmatic API</div>
     <h2>Embed the broker in your own process</h2>
 
     <p class="intro">Useful when the broker is one component of a larger Node service (gateway, fleet manager, dev harness) and you want to wire stdio upstreams or static mounts from code.</p>
@@ -587,7 +722,7 @@
   <span class="tk-pu">.</span><span class="tk-f">withHost</span><span class="tk-pu">(</span><span class="tk-s">'0.0.0.0'</span><span class="tk-pu">)</span>
 
   <span class="tk-c">// Spawn a local stdio MCP server as a provider slot.</span>
-  <span class="tk-pu">.</span><span class="tk-f">withStdioUpstream</span><span class="tk-pu">(</span><span class="tk-s">'fs'</span><span class="tk-pu">,</span> <span class="tk-s">'npx'</span><span class="tk-pu">,</span> <span class="tk-pu">[</span><span class="tk-s">'-y'</span><span class="tk-pu">,</span> <span class="tk-s">'@modelcontextprotocol/server-filesystem'</span><span class="tk-pu">,</span> <span class="tk-s">'/data'</span><span class="tk-pu">])</span>
+  <span class="tk-pu">.</span><span class="tk-f">withStdioUpstream</span><span class="tk-pu">({</span> <span class="tk-p">name</span><span class="tk-pu">:</span> <span class="tk-s">'fs'</span><span class="tk-pu">,</span> <span class="tk-p">command</span><span class="tk-pu">:</span> <span class="tk-s">'npx'</span><span class="tk-pu">,</span> <span class="tk-p">args</span><span class="tk-pu">:</span> <span class="tk-pu">[</span><span class="tk-s">'-y'</span><span class="tk-pu">,</span> <span class="tk-s">'@modelcontextprotocol/server-filesystem'</span><span class="tk-pu">,</span> <span class="tk-s">'/data'</span><span class="tk-pu">] })</span>
 
   <span class="tk-c">// Optional: serve a dev harness or admin UI.</span>
   <span class="tk-pu">.</span><span class="tk-f">withStaticMount</span><span class="tk-pu">(</span><span class="tk-s">'/'</span><span class="tk-pu">,</span> <span class="tk-s">'./public'</span><span class="tk-pu">)</span>
@@ -608,12 +743,12 @@
 <!-- ============================ CONFIGURATION ========================== -->
 <section id="configuration">
   <div class="shell">
-    <div class="section-num">08 - Configuration</div>
+    <div class="section-num">11 - Configuration</div>
     <h2>One folder, or one env var per knob</h2>
 
     <p class="intro">Two sources, env vars <strong>always win</strong> over the file. The file is the static baseline; env vars are deploy-specific overrides.</p>
 
-    <h3><span class="h3-num">8.1</span>JSON config file (recommended)</h3>
+    <h3><span class="h3-num">11.1</span>JSON config file (recommended)</h3>
 
     <p>Drop a <code class="inline">.mcp-broker/</code> folder next to where you launch the broker. Paths inside <code class="inline">config.json</code> are resolved against the folder, so it stays self-contained - certs, www, and grammar overrides all live next to the config.</p>
 
@@ -654,7 +789,7 @@
 
     <p>Drop additional <code class="inline">grammars/&lt;userAgent&gt;/&lt;locale&gt;.json</code> files to override packaged tool/resource descriptions for your organization - no fork required. Full reference in <a href="https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/docs/config.md" target="_blank" rel="noopener">node/docs/config.md</a>.</p>
 
-    <h3><span class="h3-num">8.2</span>Environment variables</h3>
+    <h3><span class="h3-num">11.2</span>Environment variables</h3>
 
     <div class="table-wrap">
       <table>
@@ -688,14 +823,13 @@
   </div>
 </section>
 
-<!-- =============================== INSTALL ============================= -->
 <!-- ================================ SIM TO WORLD ======================= -->
 <section id="sim2world">
   <div class="shell">
-    <div class="section-num">09 - Sim → World</div>
+    <div class="section-num">12 - One example among others</div>
     <h2>The same tools, in the simulator and in the field</h2>
 
-    <p class="intro">The providers do not have to be Node processes. The tunnel client also exists in C99, <code>libmcpb</code>, with no allocation and no platform header, and it runs in the two places that need to agree with each other: on the device, and in the simulator of that device.</p>
+    <p class="intro">The broker does not care what a provider runs on, and this example shows how far that goes. The providers do not have to be Node processes, nor browsers. The tunnel client also exists in C99, <code>libmcpb</code>, with no allocation and no platform header, and it runs in the two places that need to agree with each other: on the device, and in the simulator of that device.</p>
 
     <div class="stack" role="img" aria-label="Unreal Engine and ESP32 boards publish the same slots to one broker">
       <div class="stack-layer">
@@ -713,7 +847,7 @@
           <span class="stack-layer-idx">HUB</span>
           <span class="stack-layer-name">MCP-BROKER</span>
         </div>
-        <div class="stack-layer-body">Same slot names, same tool schemas, same <code>_all</code>. The agent that learned to drive <code>pump-1</code> in the simulator drives the real <code>pump-1</code> with the same calls: nothing on its side changes except which provider answers. The broker does not care whether a slot is a game object or a board on a bench.</div>
+        <div class="stack-layer-body">Same slot names, same tool schemas, same <code>_all</code>. The agent that learned to drive <code>pump-1</code> in the simulator drives the real <code>pump-1</code> with the same calls: nothing on its side changes except which provider answers. The broker does not care whether a slot is a game object, a board on a bench or a browser tab.</div>
       </div>
       <div class="stack-arrow" aria-hidden="true">
         <svg width="14" height="22" viewBox="0 0 14 22"><path d="M7 0v18M2 14l5 5 5-5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -767,7 +901,7 @@
 
 <section id="install">
   <div class="shell">
-    <div class="section-num">10 - Install</div>
+    <div class="section-num">13 - Install</div>
     <h2>Install</h2>
 
     <div class="code-wrap">

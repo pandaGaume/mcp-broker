@@ -2,7 +2,7 @@
     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
     "name": "io.github.pandaGaume/mcp-broker",
     "title": "CyanMycelium MCP Broker",
-    "description": "One host and one port for many MCP servers: browsers, devices, simulators and stdio tools.",
+    "description": "One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, tools and devices.",
     "version": "1.15.0",
     "websiteUrl": "https://pandagaume.github.io/mcp-broker/",
     "repository": {

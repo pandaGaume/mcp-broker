@@ -20,7 +20,9 @@ No broker to ask, or no access to GitHub? The website publishes every document a
 
 ## 1. What this is, and the one decision
 
-One process that puts N MCP servers behind one host and one port. Each server occupies a named **slot**. Servers reach a slot from the inside as *providers*; MCP clients reach a slot from the outside. Slots are lazy: any name works, nothing is declared in advance.
+One MCP endpoint for an agent and its harness (Claude Code, Claude Desktop, Codex, any agent loop): N MCP servers behind one host and one port, with identity, authorization and audit decided in one place. Each server occupies a named **slot**. Servers reach a slot from the inside as *providers*; MCP clients, usually agents, reach a slot from the outside. Slots are lazy: any name works, nothing is declared in advance.
+
+What usually ends up in a slot, in the order this file treats them: a **web page** publishing the tools only it can run (its DOM, canvas, signed-in session), or its WebMCP tools; a **service** or a stdio tool; a **chat room** where agents, each in its own harness, talk to each other; a **device** or a **simulation**. The device and simulation rows (C99, ESP32, Unreal Engine 5) are one demonstration of range among these, not the main use.
 
 | your situation | do this |
 |---|---|
@@ -28,6 +30,9 @@ One process that puts N MCP servers behind one host and one port. Each server oc
 | Your app already owns an HTTP port, or hosts MCP servers in-process | **Embed the library**: `new WsTunnelBuilder()...build()`, then `await tunnel.start()` |
 | You are wiring Claude Desktop or another stdio MCP host | Run the process with `MCP_BROKER_STDIO_PROVIDER=<your slot>` (see §4) |
 | You are writing an MCP **client** | Install nothing of ours. Point a standard MCP client at `http://<host>/<slot>/mcp` |
+| You are wiring an agent harness that speaks Streamable HTTP (Claude Code `.mcp.json`, any `http` server type) | Run the broker once, on the side; one `{ "type": "http", "url": "http://<host>/<slot>/mcp" }` entry per slot (see §4a) |
+| A web page must expose tools to agents | Publish an MCP server from the page with `DirectTransport` (§4b); for tools the page registered with WebMCP, serve them with `WebMcpAdapter` + `WebMcpBehavior` from `@cyanmycelium/mcp-core/web` |
+| Agents must talk to each other | Do not wrap one agent inside another. Give them a shared slot, a chat room provider, that each joins as an ordinary MCP client from its own harness: a message is a tool call, its author is the identity the broker authenticated, and an agent follows the room through MCP Events (protocol 2026-07-28, Streamable HTTP) or a long-poll when its host cannot listen |
 | You are writing **tests** that need a broker, callers with identities, or provider identities | `startTestBroker()` from `@cyanmycelium/mcp-broker/testing`: a real broker, tokens are caller names, no authorization server ([guide](node/packages/broker/docs/testing.md)) |
 
 ## 2. Topology table
@@ -38,6 +43,8 @@ One process that puts N MCP servers behind one host and one port. Each server oc
 | The broker, embedded in my app | `@cyanmycelium/mcp-broker` | `WsTunnelBuilder` | listens on the port you give it |
 | An MCP server published into one slot | `@cyanmycelium/mcp-broker-provider` | `DirectTransport` | `ws://<host>/provider/<name>` |
 | Several MCP servers from one page/process | `@cyanmycelium/mcp-broker-provider` | `MultiplexTransport` | `ws://<host>/providers` |
+| A page's **WebMCP** tools (`document.modelContext`) served to MCP clients | `@cyanmycelium/mcp-core` (`/web`) + `@cyanmycelium/mcp-broker-provider` | `WebMcpAdapter` + `WebMcpBehavior`, on a `DirectTransport` | `ws://<host>/provider/<name>` |
+| An MCP server's tools offered to the **browser's own agent** (WebMCP) | `@cyanmycelium/mcp-core` (`/web`) | `WebMcpExporter` over an `McpClient` on a `LoopbackTransport` pair, in the page | the browser's `document.modelContext` |
 | An MCP server in the **same process** as the broker | `@cyanmycelium/mcp-core` | `LoopbackTransport` + `tunnel.registerLoopbackProvider(name, transport)` | no socket at all |
 | An MCP client | nothing of ours | any spec-compliant MCP client | `http://<host>/<slot>/mcp` |
 | Python functions published into a slot | [`python/`](python/) + its CMake native build | `mcp_provider.Provider` + `@provider.tool` | `ws://<host>/provider/<name>`, through `c/libmcpb` and `ctypes` |
@@ -49,6 +56,8 @@ One process that puts N MCP servers behind one host and one port. Each server oc
 | A signed `.mcpb` bundle the broker should run | nothing | config key `mcpbBundles[]` | broker verifies, unpacks, spawns |
 | An MCP server on an **ESP32** (or any C99 firmware) | [`c/libmcpb`](c/libmcpb/) + a port; on ESP-IDF the [`mcpb_esp`](c/espressif/) component | `mcpb_provider_t` / `mcpb_esp_start` | `ws://<host>/provider/<name>` |
 | Several MCP servers from **Unreal Engine 5** (or any native process) | the [`McpBroker`](c/unreal/) plugin, built on `c/libmcpb` | `UMcpBrokerSubsystem::Connect` | `ws://<host>/providers`, one socket for all slots |
+
+WebMCP follows a W3C Community Group draft and is experimental in `mcp-core` (1.5.0 and later); the browser needs WebMCP enabled (Chrome: `chrome://flags/#enable-webmcp-testing`). Details and limits: the WebMCP section of the [mcp-core README](https://github.com/pandaGaume/mcp-core#webmcp-150-experimental).
 
 The `_all` opt-in rides on one frame, `{"jsonrpc":"2.0","method":"notifications/register","params":{"aggregate":true}}`, sent first on the socket by provider 0.2.0 and by `libmcpb`. A broker older than 1.3.0 does not know that frame: the slot works, the provider stays out of `_all`. Pair provider 0.2.x and `c/` with broker 1.3.0 or later.
 

@@ -6,12 +6,15 @@ If you can reach a **running** broker, ask it instead: the reserved `_broker` sl
 
 ## In one sentence
 
-mcp-broker puts many MCP servers behind one host and one port: each server occupies a named **slot**, servers reach their slot from the inside as **providers**, and any standard MCP client reaches a slot from the outside, alone at `/<slot>/mcp` or aggregated with every other opted-in provider at `/_all/mcp`.
+mcp-broker is one MCP endpoint for agents and their harnesses: each MCP server occupies a named **slot**, servers reach their slot from the inside as **providers**, and any standard MCP client, usually an agent, reaches a slot from the outside, alone at `/<slot>/mcp` or aggregated with every other opted-in provider at `/_all/mcp`, with identity, authorization and audit decided by the broker.
+
+What sits in a slot, most often: a web page publishing the tools only it can run, or its WebMCP tools; a service or a stdio tool; a chat room where agents, each in its own harness, talk to each other; a device or a simulation. The device side is one demonstration of range, not the main use.
 
 ## The layers
 
 ```text
-                MCP clients: Claude, MCP Inspector, SDKs, agents, a browser page
+                MCP clients: agents and their harnesses (Claude Code, Claude Desktop,
+                Codex, custom loops), MCP Inspector, SDKs, a browser page
                         |  Streamable HTTP /<slot>/mcp   SSE /<slot>/sse
                         |  raw WebSocket /<slot>        stdio bridge
                         v
@@ -29,8 +32,8 @@ mcp-broker puts many MCP servers behind one host and one port: each server occup
                         ^
                         |  DirectTransport, MultiplexTransport, LoopbackTransport
                         |  libmcpb (C99), McpBroker (Unreal), Python Provider
-                MCP servers: browser pages, Node apps, ESP32 boards,
-                Unreal Engine simulations, stdio tools, remote servers
+                MCP servers: web pages (WebMCP included), chat rooms, services,
+                stdio tools, remote servers, ESP32 boards, Unreal Engine simulations
 ```
 
 The broker is one Node process. The whole tunnel is JSON-RPC 2.0; the broker translates framing between transports and rewrites request ids, and otherwise relays MCP as published.
@@ -39,7 +42,7 @@ The broker is one Node process. The whole tunnel is JSON-RPC 2.0; the broker tra
 
 | Term | Meaning |
 |---|---|
-| **slot** | A name under which one MCP server is reachable. Created lazily on first reference; never declared. An empty slot answers `-32000 Provider "<slot>" not connected` |
+| **slot** | A name under which one MCP server is reachable. Created lazily on first reference; never declared. An empty slot answers `initialize` itself and lists nothing, announces the tools with `notifications/tools/list_changed` when its provider attaches, and fails calls meanwhile with `-32000 ... not connected yet` (1.14.0; earlier brokers refused `initialize`) |
 | **provider** | An MCP **server** that publishes into a slot. On the tunnel it is a WebSocket *client* of the broker, which is why the word "client" is avoided for it |
 | **client** (or consumer) | An MCP **client** that calls a slot over a standard MCP transport. It never speaks the tunnel protocol |
 | **dedicated** endpoint | `ws[s]://<host>/provider/<slot>`, one slot per socket, plain JSON-RPC frames, `DirectTransport` |
@@ -144,6 +147,18 @@ Specified in: [telemetry.md](../telemetry.md). Source: [telemetry/](https://gith
 - **Web:** this site, its [llms.txt](../llms.txt), and the npm package `@cyanmycelium/mcp-broker`.
 
 Specified in: `mdns` in [config.md](../../node/packages/broker/docs/config.md). Source: [discovery/mdns.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/discovery/mdns.ts).
+
+### The web side
+
+A browser page cannot listen on a port, so it publishes **outbound**: `DirectTransport` or `MultiplexTransport` from `@cyanmycelium/mcp-broker-provider`, and every MCP client reaches it at `/<slot>/mcp`. WebMCP (`document.modelContext`, a W3C Community Group draft) is bridged by `@cyanmycelium/mcp-core/web`, not by the broker: `WebMcpAdapter` + `WebMcpBehavior` serve a page's WebMCP tools as an MCP server that the page then publishes into a slot, and `WebMcpExporter` offers an MCP server's tools to the browser's own agent. A browser cannot send the provider secret header, so browser providers need a broker without a provider secret, or a proxy that authenticates them.
+
+Specified in: [samples/browser-provider/](../../samples/browser-provider/README.md), [AGENTS.md §4b](../../AGENTS.md#4b-browser-provider), the WebMCP section of the [mcp-core README](https://github.com/pandaGaume/mcp-core#webmcp-150-experimental).
+
+### Agents talking to agents
+
+Agents meet in a slot; they do not wrap one another. A chat room is an ordinary provider that each agent joins as an MCP client from its own harness: a message is a tool call, its author is the identity the broker authenticated. Waking the addressed agent rides on protocol 2026-07-28 and MCP Events, relayed over Streamable HTTP only; a host that cannot listen uses a long-poll. Requests a provider opens towards clients (`sampling/createMessage`, `elicitation/create`) are not relayed, so a room must not depend on them.
+
+Specified in: `broker_guide({ topic: "connect-client" })`, [docs/guide/connect-client.md](../guide/connect-client.md).
 
 ### The device side
 
