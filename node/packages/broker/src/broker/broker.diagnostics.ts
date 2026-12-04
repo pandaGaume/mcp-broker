@@ -58,6 +58,9 @@ export type BrokerDiagnosisRuleId =
     | "self-served-page-blocked"
     | "protected-slot-unconfirmed"
     | "declaration-owner-offline"
+    | "disclosure-provider-absent"
+    | "disclosure-withheld"
+    | "disclosure-without-client-auth"
     | "undeclared-capability"
     | "decision-result-overdue"
     | "telemetry-export-failures"
@@ -444,6 +447,50 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
                 `Match scheme, host and port exactly as the browser sends them (${context.tls ? "this broker runs TLS, so the origin is https://" : "this broker is plain HTTP, so the origin is http://"}). ` +
                 "Leave it unset if only non-browser clients (which send no Origin header) reach this broker.",
         });
+    }
+
+    // -- Caller disclosure ----------------------------------------------------
+    const disclosureInfo = context.getAuthorityInfo?.();
+    const disclosureRules = (disclosureInfo?.callerDisclosure ?? []).filter((r) => slot === undefined || r.slots.includes(slot));
+    if (disclosureRules.length > 0 && (security?.clientAuthEnabled === false || disclosureInfo?.subjectMapping === false)) {
+        const why = security?.clientAuthEnabled === false ? "client authentication is off" : "no authorization policy maps tokens to subject ids";
+        problems.push({
+            id: "disclosure-without-client-auth",
+            severity: "warning",
+            symptom:
+                `Caller disclosure is configured (${disclosureRules.map((r) => `"${r.id}"`).join(", ")}) but ${why}: every caller is disclosed as not identified (empty ids), ` +
+                "so a provider that needs an author refuses every act.",
+            evidence: { rules: disclosureRules.map((r) => r.id), clientAuthEnabled: security?.clientAuthEnabled ?? null, subjectMapping: disclosureInfo?.subjectMapping ?? null },
+            fix: "Enable client authentication (auth.enabled with an authorization server) and an authorization policy with subjectMapping, or remove the disclosure rules.",
+        });
+    }
+    for (const rule of disclosureRules) {
+        const recipient = rule.upstream !== undefined ? `upstream "${rule.upstream}"` : `provider "${rule.provider}"`;
+        if (rule.withheld > 0) {
+            problems.push({
+                id: "disclosure-withheld",
+                severity: "warning",
+                symptom:
+                    `${rule.withheld} request(s) to slot(s) ${rule.slots.map((s) => `"${s}"`).join(", ")} were not disclosed: the slot was held by ${rule.lastWithheldHolder ?? "someone else"}, ` +
+                    `not by ${recipient}, which rule "${rule.id}" names. Disclosure goes to an identity, never to whoever holds the slot.`,
+                evidence: { rule: rule.id, withheld: rule.withheld, lastWithheldHolder: rule.lastWithheldHolder ?? null, slots: rule.slots },
+                fix:
+                    `Connect the provider authenticated as ${rule.provider ?? rule.upstream}, or correct the rule. ` +
+                    "If no other identity should ever publish this slot, protect it as well (authorization.protectedSlots, publishedBy).",
+            });
+        }
+        if ((rule.servedSlots ?? []).length === 0) {
+            problems.push({
+                id: "disclosure-provider-absent",
+                severity: "info",
+                symptom: `Rule "${rule.id}" discloses callers to ${recipient}, which serves none of its slots (${rule.slots.map((s) => `"${s}"`).join(", ")}) right now.`,
+                evidence: { rule: rule.id, slots: rule.slots, disclosed: rule.disclosed },
+                fix:
+                    rule.upstream !== undefined
+                        ? `Check that upstream "${rule.upstream}" started; the broker log says why it did not.`
+                        : `Start the provider authenticated as "${rule.provider}" (an entry of the providers table, or a loopback principal) on one of these slots.`,
+            });
+        }
     }
 
     // -- Declarations and protected slots -----------------------------------

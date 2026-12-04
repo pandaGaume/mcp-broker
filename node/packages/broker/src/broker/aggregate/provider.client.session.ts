@@ -120,12 +120,12 @@ export class ProviderClientSession {
      * caller of `_all`, so the frame alone would not say who is asking.
      */
     callTool(name: string, args: Record<string, unknown>, caller: IPrincipal | null = null, signal?: AbortSignal): Promise<IRpcOutcome> {
-        return this._request("tools/call", { name, arguments: args }, caller, signal);
+        return this._request("tools/call", { name, arguments: args }, caller, signal, "client");
     }
 
     /** Forwards a `prompts/get` to the provider, relaying the raw outcome. See {@link callTool} for `caller` and `signal`. */
     getPrompt(name: string, args: Record<string, unknown>, caller: IPrincipal | null = null, signal?: AbortSignal): Promise<IRpcOutcome> {
-        return this._request("prompts/get", { name, arguments: args }, caller, signal);
+        return this._request("prompts/get", { name, arguments: args }, caller, signal, "client");
     }
 
     /** Detaches the session and its internal client. */
@@ -204,7 +204,15 @@ export class ProviderClientSession {
      * `notifications/cancelled` under this session's own id, and the call
      * resolves with a cancellation error nobody relays.
      */
-    private _request(method: string, params: unknown, caller: IPrincipal | null = null, signal?: AbortSignal): Promise<IRpcOutcome> {
+    private _request(
+        method: string,
+        params: unknown,
+        caller: IPrincipal | null = null,
+        signal?: AbortSignal,
+        // A call relayed for a client of `_all` is the client's; the handshake
+        // and the catalog listings are `_all`'s own, never disclosed as anyone's.
+        origin: "client" | "broker" = "broker"
+    ): Promise<IRpcOutcome> {
         return new Promise<IRpcOutcome>((resolve, reject) => {
             if (this._closed) {
                 resolve({ error: { code: -32000, message: "session closed" } });
@@ -222,7 +230,7 @@ export class ProviderClientSession {
                     if (!pending) return;
                     this._pending.delete(id);
                     clearTimeout(pending.timer);
-                    this._client.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }), caller);
+                    this._client.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }), caller, origin);
                     pending.resolve({ error: { code: -32000, message: "request cancelled" } });
                 },
                 { once: true }
@@ -239,7 +247,7 @@ export class ProviderClientSession {
                 );
             }, REQUEST_TIMEOUT_MS);
             this._pending.set(id, { resolve, timer });
-            this._client.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }), caller);
+            this._client.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }), caller, origin);
         });
     }
 

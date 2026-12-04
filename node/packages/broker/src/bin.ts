@@ -703,6 +703,8 @@ async function main(): Promise<void> {
             if (protectedSlots && Object.keys(protectedSlots).length > 0) builder.withProtectedSlots(protectedSlots);
             const domains = security.security.authorization?.domains;
             if (domains && Object.keys(domains).length > 0) builder.withDomains(domains);
+            const callerDisclosure = security.security.authorization?.callerDisclosure;
+            if (callerDisclosure && callerDisclosure.length > 0) builder.withCallerDisclosure(callerDisclosure);
             if (security.security.limits) builder.withLimits(security.security.limits);
             builder.withSecurityVersion(security.version);
         }

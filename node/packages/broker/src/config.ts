@@ -9,6 +9,7 @@ import type { IProviderCredential } from "./auth/provider.auth";
 import { resolveDevCallers, resolveDevNetworks, type IDevAuthConfig, type IResolvedDevCaller } from "./auth/dev.auth";
 import type { IConfiguredDomainOwner, IProtectedSlot } from "./authority/declaration";
 import { compileConfiguredDomains } from "./authority/domains";
+import { callerDisclosureProblems, type ICallerDisclosureRule } from "./authority/disclosure";
 import type { IBrokerPluginConfig } from "./plugins";
 
 export interface IBrokerAuthConfig extends IAuthorizationPolicyConfig {
@@ -373,6 +374,12 @@ export interface ISecurityConfig {
          * below. Overlapping subtrees of two owners refuse the start.
          */
         domains?: Record<string, IConfiguredDomainOwner[]>;
+        /**
+         * Which provider identity, or which declared upstream, is told who
+         * calls it, on which slots. Every disclosure is audited. See
+         * `docs/caller-disclosure.md`.
+         */
+        callerDisclosure?: ICallerDisclosureRule[];
     };
 }
 
@@ -511,8 +518,9 @@ export function loadSecurityConfig(loaded: ILoadedBrokerConfig, env: NodeJS.Proc
         if (typeof authorization !== "object" || authorization === null || Array.isArray(authorization)) problems.push('"authorization" must be an object');
         else {
             for (const key of Object.keys(authorization))
-                if (key !== "protectedSlots" && key !== "resourceLimits" && key !== "domains") problems.push(`authorization: unknown key "${key}"`);
+                if (key !== "protectedSlots" && key !== "resourceLimits" && key !== "domains" && key !== "callerDisclosure") problems.push(`authorization: unknown key "${key}"`);
             problems.push(...compileConfiguredDomains(authorization.domains).problems);
+            problems.push(...callerDisclosureProblems(authorization.callerDisclosure));
             try {
                 compileResourceLimits(authorization.resourceLimits);
             } catch (error) {

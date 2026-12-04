@@ -82,6 +82,7 @@ export class WsTunnelBuilder {
     private _authorizationResultTimeoutMs: number | undefined = undefined;
     private _declarationOfflineThresholdMs: number | undefined = undefined;
     private _domains: Readonly<Record<string, readonly import("../authority/declaration").IConfiguredDomainOwner[]>> | undefined = undefined;
+    private _callerDisclosure: readonly import("../authority/disclosure").ICallerDisclosureRule[] | undefined = undefined;
 
     /** Sets the TCP port the broker listens on. */
     withPort(port: number): this {
@@ -462,6 +463,17 @@ export class WsTunnelBuilder {
         return this;
     }
 
+    /**
+     * Caller disclosure, as `authorization.callerDisclosure` does in the
+     * security file: each rule tells a named provider identity (on its slots)
+     * or a declared upstream who is calling it, and every disclosure is
+     * audited. See `docs/caller-disclosure.md`.
+     */
+    withCallerDisclosure(rules: readonly import("../authority/disclosure").ICallerDisclosureRule[]): this {
+        this._callerDisclosure = [...rules];
+        return this;
+    }
+
     /** Stamps every `policyVersion` with this identifier of the security configuration. */
     withSecurityVersion(version: string): this {
         this._securityVersion = version;
@@ -541,6 +553,7 @@ export class WsTunnelBuilder {
             authorizationResultTimeoutMs: this._authorizationResultTimeoutMs,
             declarationOfflineThresholdMs: this._declarationOfflineThresholdMs,
             domains: this._domains,
+            callerDisclosure: this._callerDisclosure,
         };
         return new WsTunnel(options);
     }

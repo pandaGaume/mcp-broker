@@ -1,6 +1,6 @@
 # Caller disclosure and traceability
 
-> **Status: specified, not released.** Planned for broker 1.16.0. Until then a provider learns nothing about its caller except the opaque reference a declaring provider receives. The decision record, in French, is [design/caller-disclosure.md](design/caller-disclosure.md).
+> **Status: implemented, not yet released.** Ships with broker 1.16.0; brokers up to 1.15.0 tell a provider nothing about its caller except the opaque reference a declaring provider receives. The decision record, in French, is [design/caller-disclosure.md](design/caller-disclosure.md).
 
 The broker knows who calls: it authenticates the client, maps the token to a subject, decides and audits. Caller disclosure lets it tell a provider **who** is calling, only where the operator has decided so, and records every time it does. It exists for one purpose: that an act can be traced from the client's token to the record the provider keeps of it, with no gap in between.
 
@@ -152,7 +152,10 @@ For an upstream rule, `provider` is `upstream:<name>`. A long-lived request (`ev
 ## Introspection and diagnostics
 
 - `broker_info` and `broker://authority` list each rule (`id`, `provider` or `upstream`, `slots`, `subjects`) with its counters: disclosed requests, refusals because another identity held the slot, disclosures with empty ids.
-- `broker_diagnose` reports `disclosure-provider-absent` (a rule's provider never connected), `disclosure-withheld` (a covered slot held by another identity), and `disclosure-without-client-auth` (a rule applies while client authentication is off).
+- `broker_info` and `broker://authority` also show `servedSlots`, the covered slots the rule's recipient holds right now, and `subjectMapping`, `false` when no authorization policy maps tokens to subject ids.
+- `broker_diagnose` reports `disclosure-provider-absent` (the rule's recipient serves none of its slots right now), `disclosure-withheld` (a covered slot was held by another identity), and `disclosure-without-client-auth` (a rule applies while client authentication or subject mapping is off).
+
+An in-process client (`tunnel.openInternalClient(slot)`) is a caller like any other: `send(message, principal)` is disclosed as that principal, or with empty ids when `principal` is `null`. An embedder sending a request for itself passes `send(message, null, "broker")`, which is never disclosed (B6).
 
 ## What it is not
 
