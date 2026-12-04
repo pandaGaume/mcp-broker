@@ -7,7 +7,7 @@ The one description of mcp-broker that every public surface repeats verbatim. Ch
 At most 100 characters. Used where space is counted: the GitHub repository description, the `.mcpb` manifest `description`, the MCP registry entry.
 
 <!-- positioning:short -->
-One host and one port for many MCP servers: browsers, devices, simulators and stdio tools.
+One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, tools and devices.
 <!-- /positioning:short -->
 
 ## Long
@@ -15,18 +15,20 @@ One host and one port for many MCP servers: browsers, devices, simulators and st
 One sentence. Used as the npm `description`, the first sentence of the root README, and the website's meta description and hero line.
 
 <!-- positioning:long -->
-Puts many MCP servers behind one host and one port: browsers, ESP32 boards, Unreal Engine simulations and stdio tools publish into named slots, and any standard MCP client reaches each one, or all of them aggregated, over Streamable HTTP, SSE, WebSocket or stdio.
+One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, stdio tools and devices publish into named slots, and any MCP client reaches each one over Streamable HTTP, SSE, WebSocket or stdio, with identity, authorization and audit decided in one place.
 <!-- /positioning:long -->
 
 ## Three proofs
 
 Say these, in this order, wherever there is room for more than one sentence.
 
-1. **Any MCP server in, any MCP client out.** Providers arrive over a dedicated or multiplexed WebSocket, as stdio children, as remote servers the broker dials, or as signed `.mcpb` bundles. Clients use Streamable HTTP, SSE, WebSocket or stdio. The `_all` slot aggregates every provider that opted in.
-2. **The same slot, from the simulator to the field.** A C99 client (`libmcpb`, 7.4 KB of flash on an ESP32) and an Unreal Engine 5 plugin publish the same slot names and tool schemas, so an agent's calls do not change when a real device replaces a simulated one.
-3. **A decision point, not only a relay.** OAuth 2.1 resource server, per-provider identities, authorization declared by the provider and decided by the broker, engineering limits, audited decisions and results, W3C trace propagation.
+1. **One endpoint for the harness.** Claude Code, Claude Desktop, Codex or your own agent loop reaches every capability through one host and one port, a slot per capability at `/<slot>/mcp`. Providers arrive over WebSocket, as stdio children, as remote servers the broker dials, or as signed `.mcpb` bundles. Protocol 2026-07-28 (stateless, Events) is relayed over Streamable HTTP, so agents can meet in a shared slot, a chat room, each from its own harness, instead of one wrapping the other.
+2. **The web page as an MCP server.** A browser tab publishes the tools it alone can run (its DOM, its canvas, its signed-in session) into a slot, and `@cyanmycelium/mcp-core/web` bridges WebMCP in both directions: a page's `document.modelContext` tools served to any MCP client, a server's tools offered to the browser's own agent.
+3. **A decision point for what agents do.** OAuth 2.1 resource server, an identity per caller and per provider, authorization declared by the provider and decided by the broker, engineering limits and budgets, audited decisions and results, W3C trace propagation.
 
-And one property that serves all three: the broker documents and diagnoses itself over MCP, on the reserved `_broker` slot (`broker_guide`, `broker_diagnose`).
+The range those three cover is shown by one example kept on purpose: the same slot names and tool schemas published by a C99 client on an ESP32 (7.4 KB of flash) and by an Unreal Engine 5 simulation, so an agent's calls do not change when a real device replaces a simulated one.
+
+And one property that serves all of it: the broker documents and diagnoses itself over MCP, on the reserved `_broker` slot (`broker_guide`, `broker_diagnose`), so an agent can configure and debug it on its own.
 
 ## Where each text lives
 
