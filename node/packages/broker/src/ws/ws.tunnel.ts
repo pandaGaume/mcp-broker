@@ -56,6 +56,7 @@ import {
     type ISlotResourceResolver,
 } from "../authorization/index";
 import { compileConfiguredDomains } from "../authority/domains";
+import { writeDisclosureAuditEvent, type IDisclosure } from "../authority/disclosure";
 import { VERSION, PACKAGE_NAME } from "../version";
 import {
     BrokerAuthority,
@@ -338,14 +339,31 @@ function stripCallerMeta(message: unknown): boolean {
     return true;
 }
 
-/** Writes the caller reference into a request's `params._meta`. A request with positional params gets none. */
-function injectCallerMeta(message: Record<string, unknown>, caller: { readonly ref: string; readonly correlationId: string; readonly traceId: string }): void {
+/**
+ * Writes the caller meta into a request's `params._meta`: the caller reference
+ * for a declaring provider, the disclosed subject under a disclosure rule, or
+ * both. A request with positional params gets none.
+ */
+function injectCallerMeta(
+    message: Record<string, unknown>,
+    caller: { readonly ref?: string; readonly correlationId: string; readonly traceId: string },
+    disclosure: IDisclosure | null = null
+): boolean {
     if (message.params === undefined) message.params = {};
     const params = message.params;
-    if (typeof params !== "object" || params === null || Array.isArray(params)) return;
+    if (typeof params !== "object" || params === null || Array.isArray(params)) return false;
     const record = params as Record<string, unknown>;
     const meta = typeof record._meta === "object" && record._meta !== null && !Array.isArray(record._meta) ? (record._meta as Record<string, unknown>) : {};
-    record._meta = { ...meta, [CALLER_META_KEY]: { ref: caller.ref, correlationId: caller.correlationId, traceId: caller.traceId } };
+    record._meta = {
+        ...meta,
+        [CALLER_META_KEY]: {
+            ...(caller.ref !== undefined ? { ref: caller.ref } : {}),
+            correlationId: caller.correlationId,
+            traceId: caller.traceId,
+            ...(disclosure ? { subject: { ids: [...disclosure.ids] }, disclosure: disclosure.rule } : {}),
+        },
+    };
+    return true;
 }
 
 /**
@@ -690,8 +708,25 @@ export class WsTunnel implements IBrokerContext {
             declarationOfflineThresholdMs: options.declarationOfflineThresholdMs,
             knownPrincipals: options.knownProviderPrincipals,
             callerRefMaxAgeMs: (options.providerRequestTimeoutMs ?? DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS) || DEFAULT_CALLER_REF_MAX_AGE_MS,
+            callerDisclosure: options.callerDisclosure,
         });
+        this._validateCallerDisclosure();
         this._limits = options.limits ? new LimitController(options.limits) : undefined;
+    }
+
+    /**
+     * Refuses, at construction, a disclosure rule naming an upstream the broker
+     * does not have: it would never apply, and nothing would say why.
+     */
+    private _validateCallerDisclosure(): void {
+        const names = new Set([...(this._options.stdioUpstreams ?? []), ...(this._options.remoteUpstreams ?? [])].map((u) => u.name));
+        const unknown = this._authority.disclosure.upstreams.filter((name) => !names.has(name));
+        if (unknown.length > 0) {
+            throw new Error(
+                `authorization.callerDisclosure cannot be enforced: no upstream is named ${unknown.map((n) => `"${n}"`).join(", ")}. ` +
+                    `Declare it in stdioUpstreams, mcpServers or mcpbBundles, or name a provider identity instead.`
+            );
+        }
     }
 
     /**
@@ -801,7 +836,20 @@ export class WsTunnel implements IBrokerContext {
 
     /** The authorization state providers declared, for `broker_diagnose`. */
     public getAuthorityInfo(): IBrokerAuthorityInfo {
-        return { ...this._authority.info(this._authorization?.capabilities), ...(this._limits ? { limits: this._limits.info() } : {}) };
+        const info = this._authority.info(this._authorization?.capabilities);
+        return {
+            ...info,
+            callerDisclosure: info.callerDisclosure.map((rule) => ({ ...rule, servedSlots: rule.slots.filter((slot) => this._servesDisclosure(slot, rule)) })),
+            subjectMapping: this._authorization !== null,
+            ...(this._limits ? { limits: this._limits.info() } : {}),
+        };
+    }
+
+    /** Whether the provider holding `slot` right now is the recipient `rule` names. */
+    private _servesDisclosure(slot: string, rule: { readonly provider?: string; readonly upstream?: string }): boolean {
+        if (rule.upstream !== undefined) return this._upstreams.get(slot)?.isOpen === true;
+        const state = this._providers.get(slot);
+        return state !== undefined && this._providerPrincipalOfSlot(slot, state)?.id === rule.provider;
     }
 
     // -------------------------------------------------------------------------
@@ -1054,14 +1102,18 @@ export class WsTunnel implements IBrokerContext {
         const client: IInternalClient = {
             onMessage: null,
             onClose: null,
-            send: (message: string, principal: IPrincipal | null = null): void => {
+            send: (message: string, principal: IPrincipal | null = null, origin: "client" | "broker" = "client"): void => {
                 if (closed) return;
                 // Same subscription bookkeeping as every other client: without
                 // it the subscribe reached the provider, and the updates it
                 // produced had no registered recipient to go to.
                 if (this._interceptClientFrame(state, providerName, message, { type: "internal", client })) return;
                 if (this._isProviderConnected(providerName, state)) {
-                    this._sendToProvider(state, providerName, this._trackRequest(state, providerName, message, { type: "internal", client }, principal));
+                    this._sendToProvider(
+                        state,
+                        providerName,
+                        this._trackRequest(state, providerName, message, { type: "internal", client }, principal, undefined, { brokerOwn: origin === "broker" })
+                    );
                 } else if (requestIdOf(message) !== undefined) {
                     client.onMessage?.(this._notConnectedPayload(providerName, message));
                 }
@@ -1696,7 +1748,11 @@ export class WsTunnel implements IBrokerContext {
         sink: ResponseSink,
         principal: IPrincipal | null = null,
         clientCorrelationId?: string,
-        options: { readonly longLived?: boolean } = {}
+        options: {
+            readonly longLived?: boolean;
+            /** A request the broker or an embedder sends for itself or for several clients: never disclosed. */
+            readonly brokerOwn?: boolean;
+        } = {}
     ): string {
         let parsed: unknown;
         try {
@@ -1784,22 +1840,52 @@ export class WsTunnel implements IBrokerContext {
         // A provider that declared an authorization domain gets, with each
         // request, a reference to whoever sent it: valid on this slot, for as
         // long as this request is pending, and good for nothing else.
+        //
+        // A provider an operator rule names is also told who sent it (caller
+        // disclosure), and the broker audits that it told. Never for a request
+        // the broker makes for itself or for several clients (B6).
         let callerRef: string | undefined;
         let admissionCorrelationId = clientCorrelationId ?? trace.traceId;
-        if (sink.type !== "broker") {
+        if (sink.type !== "broker" && !options.brokerOwn) {
             const providerPrincipal = this._providerPrincipalOfSlot(providerName, state);
-            if (providerPrincipal && this._authority.declarationOf(providerPrincipal.id, providerName)) {
-                const issued = this._authority.issueRef(
-                    providerName,
-                    brokerId,
-                    providerPrincipal.id,
-                    this._authorizationSubject(principal),
-                    trace.traceId,
-                    clientCorrelationId ?? this._httpCorrelation.getStore()
-                );
-                injectCallerMeta(message, issued);
-                callerRef = issued.ref;
-                admissionCorrelationId = issued.correlationId;
+            const declared = providerPrincipal !== null && this._authority.declarationOf(providerPrincipal.id, providerName) !== undefined;
+            const disclosure = this._authority.disclosure;
+            if (declared || !disclosure.empty) {
+                const subject = this._authorizationSubject(principal);
+                const correlation = clientCorrelationId ?? this._httpCorrelation.getStore();
+                const disclosed = disclosure.empty
+                    ? null
+                    : disclosure.disclose(
+                          providerName,
+                          { ...(providerPrincipal ? { principalId: providerPrincipal.id } : {}), upstream: this._upstreams.get(providerName)?.isOpen === true },
+                          subject
+                      );
+                let caller: { readonly ref?: string; readonly correlationId: string; readonly traceId: string } | undefined;
+                if (declared) caller = this._authority.issueRef(providerName, brokerId, providerPrincipal!.id, subject, trace.traceId, correlation);
+                else if (disclosed) caller = { correlationId: this._authority.correlationIdOf(correlation), traceId: trace.traceId };
+                if (caller && injectCallerMeta(message, caller, disclosed)) {
+                    callerRef = caller.ref;
+                    admissionCorrelationId = caller.correlationId;
+                    if (disclosed) {
+                        const params = message.params as Record<string, unknown>;
+                        writeDisclosureAuditEvent({
+                            timestamp: new Date().toISOString(),
+                            phase: "disclosure",
+                            rule: disclosed.rule,
+                            slot: providerName,
+                            provider: disclosure.recipientOf(disclosed.rule),
+                            subjectIds: disclosed.ids,
+                            method: String(message.method),
+                            ...(message.method === "tools/call" && typeof params.name === "string" ? { tool: params.name } : {}),
+                            correlationId: caller.correlationId,
+                            traceId: caller.traceId,
+                            policyVersion: this._authority.policyVersion,
+                        });
+                    }
+                } else if (caller?.ref) {
+                    // Positional params: nowhere to put the reference.
+                    this._authority.releaseRef(caller.ref);
+                }
             }
         }
 

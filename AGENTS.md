@@ -232,9 +232,9 @@ A provider that serves its own kind of resource (SCADA first) can make the broke
 - **In tests**: `startTestBroker({ callers, providers, policy, protectedSlots })` from `@cyanmycelium/mcp-broker/testing` does all of the above with no authorization server; see [docs/testing.md](node/packages/broker/docs/testing.md).
 - **Security file**: `securityFile` in `config.json` or `MCP_BROKER_SECURITY_FILE`. Holds `auth`, `providers`, `authorization`. Fails closed; no secret in clear; `auth` in both files refuses the start. Its hash starts every `policyVersion` (`broker_info`).
 
-### Caller disclosure (specified, planned for 1.16.0)
+### Caller disclosure (1.16.0, unreleased)
 
-Not in any released broker yet. The contract and its numbered rules are in [docs/caller-disclosure.md](docs/caller-disclosure.md); build against them.
+Implemented on `main`, not in any released broker yet (1.15.0 and earlier ignore the key). The contract and its numbered rules are in [docs/caller-disclosure.md](docs/caller-disclosure.md).
 
 - An operator rule in the security file, `authorization.callerDisclosure: [{ id, provider | upstream, slots?, subjects? }]`, names **a provider identity and its slots**. A provider never grants it to itself.
 - On a covered request the caller meta gains `subject: { ids }` (subject kinds `user`, `service`, `client` by default; `group` only when listed) and `disclosure: <rule id>`. Empty `ids`: the caller is not identified. No `subject`: nothing disclosed.
@@ -277,6 +277,8 @@ Not in any released broker yet. The contract and its numbered rules are in [docs
 | `-32601 Method not found` on `_all` | `_all` covers tools and prompts only | use the provider's own slot |
 | `-32602 Unknown aggregated tool` | you built the prefixed name yourself | re-run `tools/list`, pass the name back verbatim |
 | Request errors with `did not respond within 60000ms` | the provider never answered | raise `providerRequestTimeoutMs`, or fix the provider |
+| `io.cyanmycelium/caller` carries no `subject` (1.16.0) | no `authorization.callerDisclosure` rule names this provider identity on this slot, another identity holds the slot (`disclosure-withheld`), or the request is the broker's own | add or correct the rule; connect with the identity it names |
+| `subject.ids` always empty (1.16.0) | client auth off, or no policy maps tokens to subject ids (`disclosure-without-client-auth`) | enable client OAuth and `subjectMapping` |
 | Provider gets `-32601` back for `sampling/createMessage`, `roots/list`, `elicitation/create` | the broker relays no request opened by a provider and answers it at once (1.4.1; earlier brokers dropped it silently). `ping` is answered `{}` | do not depend on server-to-client requests behind the broker |
 | Broker exits at start with `Cannot use the config file` | the config file is missing (when designated), not valid JSON, or not an object; since 1.4.1 the broker fails closed instead of starting with no security settings | fix the file the message names |
 | Subscribed, `notifications/resources/updated` never arrives | the update names another URI (matching is exact), has no `params.uri` (dropped, logged once), or the read grant was revoked (unsubscribed) | compare URIs byte for byte; read the broker log |

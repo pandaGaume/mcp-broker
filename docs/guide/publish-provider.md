@@ -326,6 +326,14 @@ secret identifies nobody in particular and is refused.
    = `{ ref, correlationId, traceId? }`. It is opaque, valid on this slot while that
    request is pending, and good for nothing else. The broker removes any such
    key a client wrote, on every slot.
+   Where an operator rule (`authorization.callerDisclosure`) names your
+   provider identity and this slot, the same key also carries `subject:
+   { ids }` and `disclosure` (the rule's id), declaration or not: who calls,
+   as subject ids (`user`, `service`, `client` by default). Record the ids
+   with `correlationId` and `traceId`, which the broker's audit carries too.
+   Empty `ids`: the caller is not identified. No `subject`: nothing is
+   disclosed. It attributes; it never authorizes. Every disclosure is
+   audited. Contract and rules: docs/caller-disclosure.md.
 3. **Ask**: `await transport.broker.authorize({ principal: { type: "caller-ref",
    ref }, checks: [{ capability, resource, resourcePath, attributes? }] })`.
    `resource` is your native identifier, kept for the audit; `resourcePath`

@@ -22,6 +22,23 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
+- **broker** Caller disclosure, `authorization.callerDisclosure` in the security
+  file (`WsTunnelBuilder.withCallerDisclosure()`, `startTestBroker({
+  callerDisclosure })`). An operator rule names a provider identity and its
+  slots, or a declared upstream; each client request relayed there carries the
+  caller's subject ids in `params._meta["io.cyanmycelium/caller"].subject`
+  (`user`, `service`, `client` by default, `group` only when listed) and the
+  rule's id in `disclosure`, with or without a declared domain. Every
+  disclosure writes a `phase: "disclosure"` audit event, whatever
+  `audit.logAllowed` says. Requests the broker makes for itself or for several
+  clients (handshake replay, shared subscriptions, `_all`'s own listings) carry
+  no subject. `broker_info` and `broker://authority` list the rules with their
+  counters; `broker_diagnose` adds `disclosure-withheld`,
+  `disclosure-provider-absent` and `disclosure-without-client-auth`. Invalid
+  rules stop the start. Contract and rules: `docs/caller-disclosure.md`.
+- **broker** `IInternalClient.send(message, principal, origin)`: `origin:
+  "broker"` marks a request an embedder makes for itself, never disclosed.
+
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the

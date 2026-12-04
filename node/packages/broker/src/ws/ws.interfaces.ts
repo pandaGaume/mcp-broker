@@ -314,7 +314,13 @@ export interface IInternalClient {
      * `id`, the matching response is delivered to {@link onMessage}. When the
      * provider is not connected, a JSON-RPC error is delivered synchronously.
      */
-    send(message: string, principal?: IPrincipal | null): void;
+    /**
+     * `origin` says on whose behalf: `"client"` (the default) for a request a
+     * caller made, even an anonymous one; `"broker"` for one the embedder
+     * makes for itself or for several callers, which is never disclosed to
+     * the provider.
+     */
+    send(message: string, principal?: IPrincipal | null, origin?: "client" | "broker"): void;
     /** Receives responses to this client's requests and the provider's notifications. */
     onMessage: ((data: string) => void) | null;
     /** Fires when the provider slot loses its connection. */
@@ -628,6 +634,15 @@ export interface IWsTunnelOptions {
      * whoever declares them first, per subtree. Requires {@link providerAuth}.
      */
     domains?: Readonly<Record<string, readonly import("../authority/declaration").IConfiguredDomainOwner[]>>;
+
+    /**
+     * Caller disclosure (`authorization.callerDisclosure` in the security
+     * file): each rule names a provider identity and its slots, or a declared
+     * upstream, that is told who calls it. Every disclosure is audited. A rule
+     * naming an upstream the broker does not have refuses construction. See
+     * `docs/caller-disclosure.md`.
+     */
+    callerDisclosure?: readonly import("../authority/disclosure").ICallerDisclosureRule[];
 
     /**
      * Provider principals known from configuration (without their secrets).

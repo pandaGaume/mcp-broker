@@ -102,6 +102,7 @@ a JSON file holding what decides who may do what:
 | `providers` | `[{ "id", "secretEnv", "subjects"?, "allowedResources"? }]`, one identity and secret per provider; `secretEnv` names the environment variable holding the secret |
 | `authorization.protectedSlots` | `{ "<slot>": { "declaredBy", "publishedBy" } }`, slots only the declarer's client identity may call and only `publishedBy` may publish |
 | `authorization.domains` | `{ "<domain>": [{ "owner", "namespace" }] }`, the identities that alone may declare a domain, each on its subtree or below. Two owners of one domain need disjoint subtrees, or the broker refuses to start. Unlisted domains go to whoever declares them first, per subtree |
+| `authorization.callerDisclosure` | `[{ "id", "provider", "slots", "subjects"? }]` or `[{ "id", "upstream", "subjects"? }]`, who is told who calls it: a provider identity on the exact slots listed, or a declared upstream on its own slot. `subjects` picks the kinds of subject id disclosed (`user`, `service`, `client`, `group`; default the first three). Every disclosure is audited. A duplicate id, both or neither recipient, an unknown kind or key, or an upstream the broker does not have stops the start. See [caller disclosure](../../../../docs/caller-disclosure.md) |
 
 It fails closed: a named file that is missing, unreadable or not a JSON object,
 an unset `secretEnv` variable, a secret written in clear, `auth` in both files,

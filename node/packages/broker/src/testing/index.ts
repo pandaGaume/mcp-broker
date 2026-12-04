@@ -86,6 +86,14 @@ export interface ITestBrokerOptions {
     /** Domain owners, as `authorization.domains` in the security file. Needs `providers`. */
     readonly domains?: Readonly<Record<string, readonly import("../authority/declaration").IConfiguredDomainOwner[]>>;
 
+    /**
+     * Caller disclosure, as `authorization.callerDisclosure` in the security
+     * file: the provider identities (from `providers`) told who calls them, on
+     * which slots. Callers are disclosed as `user:<name>`, plus the ids their
+     * `ITestCaller` adds.
+     */
+    readonly callerDisclosure?: readonly import("../authority/disclosure").ICallerDisclosureRule[];
+
     /** Enables a bounded in-memory telemetry exporter for end-to-end trace assertions. */
     readonly telemetry?: boolean;
 
@@ -201,6 +209,7 @@ export async function startTestBroker(options: ITestBrokerOptions = {}): Promise
     if (options.policy?.resourceLimits) builder.withResourceLimits(options.policy.resourceLimits);
     if (options.protectedSlots) builder.withProtectedSlots(options.protectedSlots);
     if (options.domains) builder.withDomains(options.domains);
+    if (options.callerDisclosure) builder.withCallerDisclosure(options.callerDisclosure);
     options.configure?.(builder);
 
     const tunnel = builder.build();

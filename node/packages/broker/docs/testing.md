@@ -44,6 +44,7 @@ startTestBroker({
     providers?,       // provider identities: id -> { subjects?, allowedResources? }
     policy?,          // roles, assignments, denies, slotResources
     protectedSlots?,  // slot -> { declaredBy, publishedBy }
+    callerDisclosure?, // [{ id, provider, slots, subjects? }]: who is told who calls
     telemetry?,       // true: capture provider spans in memory
     configure?,       // (builder) => void, last word on WsTunnelBuilder
 })
@@ -120,6 +121,14 @@ protectedSlots: { "bench-motor01": { declaredBy: "mcp-scada", publishedBy: "modb
 ```
 
 Both ids must be in `providers`. Closed from startup, as in production.
+
+### `callerDisclosure`
+
+```ts
+callerDisclosure: [{ id: "factory-room", provider: "agent-room", slots: ["factory"] }],
+```
+
+The provider identity must be in `providers`. Each request a caller sends to `factory` then reaches `agent-room` with `params._meta["io.cyanmycelium/caller"].subject.ids`: `user:<name>`, plus the `client` and `service` ids the caller declares (groups only when `subjects` lists `"group"`). See [caller disclosure](../../../../docs/caller-disclosure.md).
 
 ## What you get back
 

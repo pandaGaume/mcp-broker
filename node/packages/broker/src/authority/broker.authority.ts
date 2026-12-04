@@ -1,4 +1,5 @@
 import { compileResourceLimits, intersectLimits, type IResourceLimitRule, type LimitPatternIndex } from "./resource.limits";
+import { CallerDisclosure, type ICallerDisclosureRule, type ICallerDisclosureRuleInfo } from "./disclosure";
 import type { LimitController } from "../limits/controller";
 import { randomBytes } from "crypto";
 import type { IProviderPrincipal } from "../auth/provider.auth";
@@ -156,6 +157,13 @@ export interface IBrokerAuthorityInfo {
     /** Domain-prefixed capabilities the policy grants that no accepted declaration covers. */
     readonly undeclaredCapabilities: readonly string[];
     readonly liveCallerRefs: number;
+    /** The rules of `authorization.callerDisclosure`, with their counters. */
+    readonly callerDisclosure: readonly ICallerDisclosureRuleInfo[];
+    /**
+     * `false` when the broker maps no token to subject ids (no authorization
+     * policy): every disclosure then carries empty ids. Filled by the tunnel.
+     */
+    readonly subjectMapping?: boolean;
     /** `broker/audit/result` bookkeeping. */
     readonly results: {
         readonly resultTimeoutMs: number;
@@ -198,6 +206,8 @@ export interface IBrokerAuthorityOptions {
      * Unlisted domains go to whoever declares them first, per subtree.
      */
     readonly domains?: Readonly<Record<string, readonly IConfiguredDomainOwner[]>>;
+    /** Rules of `authorization.callerDisclosure`: who is told who calls, where. */
+    readonly callerDisclosure?: readonly ICallerDisclosureRule[];
 }
 
 /** Who withdrew a declaration. */
@@ -332,7 +342,11 @@ export class BrokerAuthority {
         if (configured.problems.length > 0) throw new Error(`authorization.domains cannot be enforced: ${configured.problems.join("; ")}.`);
         this._configuredDomains = configured.domains;
         for (const principal of options.knownPrincipals ?? []) this._principals.set(principal.id, principal);
+        this.disclosure = new CallerDisclosure(options.callerDisclosure);
     }
+
+    /** Caller disclosure: the operator's rules, the per-request decision and its counters. */
+    readonly disclosure: CallerDisclosure;
 
     /** The version every decision is stamped with: the security configuration, then the declarations accepted since. */
     get policyVersion(): string {
@@ -663,11 +677,18 @@ export class BrokerAuthority {
         clientCorrelationId?: string
     ): { readonly ref: string; readonly correlationId: string; readonly traceId: string } {
         const ref = randomId("cr_");
-        // The client's own id when it sent a usable one (`X-Correlation-Id`),
-        // so its logs and the broker audit share a key; otherwise the broker's.
-        const correlationId = clientCorrelationId !== undefined && CORRELATION_ID_PATTERN.test(clientCorrelationId) ? clientCorrelationId : randomId("corr_", 9);
+        const correlationId = this.correlationIdOf(clientCorrelationId);
         this._refs.set(ref, { slot, brokerId, providerPrincipalId, subject, correlationId, traceId, issuedAt: Date.now() });
         return { ref, correlationId, traceId };
+    }
+
+    /**
+     * The audit correlation id of a request: the client's own when it sent a
+     * usable one (`X-Correlation-Id`), so its logs and the broker audit share
+     * a key; otherwise a new one of the broker's.
+     */
+    correlationIdOf(clientCorrelationId?: string): string {
+        return clientCorrelationId !== undefined && CORRELATION_ID_PATTERN.test(clientCorrelationId) ? clientCorrelationId : randomId("corr_", 9);
     }
 
     /** Forgets a reference; its request was answered or abandoned. */
@@ -1052,6 +1073,7 @@ export class BrokerAuthority {
             domains: this.domainsInfo(),
             undeclaredCapabilities: undeclared,
             liveCallerRefs: this._refs.size,
+            callerDisclosure: this.disclosure.info(),
             results: this._resultsInfo(),
         };
     }
