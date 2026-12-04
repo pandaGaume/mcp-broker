@@ -14,22 +14,22 @@
     ],
 
     "mcpServers": {
-        "broker": {
+        "scene-editor": {
             "command": "npx",
             "args": ["-y", "@cyanmycelium/mcp-broker"],
             "env": {
                 "MCP_BROKER_CONFIG": "/ABSOLUTE/PATH/TO/mcp-broker/samples/host-config/.mcp-broker/config.auth.json",
-                "MCP_BROKER_STDIO_PROVIDER": "_all",
+                "MCP_BROKER_STDIO_PROVIDER": "scene-editor",
 
                 "MCP_BROKER_PROVIDER_SECRET": "replace-me-with-a-real-secret-and-keep-it-out-of-git"
             }
         },
 
-        "scene-editor": {
+        "broker": {
             "type": "http",
-            "url": "https://mcp.example.com/scene-editor/mcp",
+            "url": "https://mcp.example.com/_broker/mcp",
             "headers": {
-                "Authorization": "Bearer ${SCENE_EDITOR_TOKEN}"
+                "Authorization": "Bearer ${BROKER_TOKEN}"
             }
         }
     }

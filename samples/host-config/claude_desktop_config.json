@@ -1,31 +1,31 @@
 {
     "_readme": [
-        "THE TWO-ENTRY PATTERN. Entry 1 (\"broker\") STARTS the broker process and bridges it to this host over stdio. Entry 2 (\"scene-editor\") ATTACHES to the listener entry 1 already opened. There is exactly one broker process.",
+        "THE TWO-ENTRY PATTERN. Entry 1 (\"scene-editor\") STARTS the broker process and bridges this host to the scene-editor slot over stdio. Entry 2 (\"broker\") ATTACHES to the listener entry 1 already opened. There is exactly one broker process.",
         "",
         "Replace /ABSOLUTE/PATH/TO with the real path. MCP hosts do not expand ~, $HOME or relative paths, and the working directory a host spawns a server in is not the one you are reading this from.",
         "",
-        "ENTRY 1, why MCP_BROKER_STDIO_PROVIDER must be \"_all\": the stdio bridge gates every frame, initialize included, on the target slot being occupied. Pin it to a real slot and the handshake fails whenever the host starts before that provider connects, which for a browser-hosted provider is every single time; the host then marks the server failed and stops retrying. \"_all\" is occupied from broker startup, answers initialize itself, unions every opted-in provider, and pushes notifications/tools/list_changed as providers join, so a provider that appears an hour later still shows up live.",
+        "ENTRY 1, MCP_BROKER_STDIO_PROVIDER names the provider's own slot. The host starts before the provider connects, which for a browser-hosted provider is every single time; since broker 1.14.0 the slot answers initialize itself, lists nothing, and pushes notifications/tools/list_changed when its provider attaches, so a provider that appears an hour later still shows up live. Do not name \"_all\": deprecated since 1.16.0, disabled by default in 2.0.",
         "",
         "ENTRY 2, why it must not spawn anything: a second `command` entry running @cyanmycelium/mcp-broker starts a SECOND broker. It either dies with EADDRINUSE on the port entry 1 holds, or, if you give it another port, comes up as a completely separate broker sharing no slots with the first, so its tools are permanently missing and nothing says why. Entry 2 is a URL.",
         "",
-        "Entry 2 is optional. Add it only when you want one slot to have its own identity in the host: its own permission prompts, its own tool namespace, and unprefixed tool names. Through entry 1 the same tools are already reachable as \"<slot>-<tool>\".",
+        "Entry 2 is optional, and there can be one per slot (http://127.0.0.1:3000/<slot>/mcp). Here it is _broker: providers_list says which slots exist, broker_diagnose says what is wrong. A host that speaks Streamable HTTP needs no entry 1 at all: run the broker once, on the side, and give the host one URL entry per slot.",
         "",
         "Verify before pasting: node samples/host-config/check.mjs"
     ],
 
     "mcpServers": {
-        "broker": {
+        "scene-editor": {
             "command": "npx",
             "args": ["-y", "@cyanmycelium/mcp-broker"],
             "env": {
                 "MCP_BROKER_CONFIG": "/ABSOLUTE/PATH/TO/mcp-broker/samples/host-config/.mcp-broker/config.json",
-                "MCP_BROKER_STDIO_PROVIDER": "_all"
+                "MCP_BROKER_STDIO_PROVIDER": "scene-editor"
             }
         },
 
-        "scene-editor": {
+        "broker": {
             "type": "http",
-            "url": "http://127.0.0.1:3000/scene-editor/mcp"
+            "url": "http://127.0.0.1:3000/_broker/mcp"
         }
     }
 }

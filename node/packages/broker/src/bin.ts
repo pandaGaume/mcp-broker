@@ -773,7 +773,7 @@ async function main(): Promise<void> {
     // which is the same defect `paths.sse` had.
     console.log(`🔗  Client WS (raw)       ${wsScheme}://localhost:${port}${clientPath === "/" ? "/" : clientPath}<name>`);
     console.log(`                          bare JSON-RPC frames, no session layer; not origin-checked`);
-    console.log(`🧩  Reserved slots        ${BROKER_AGGREGATE_NAME}: live aggregate of every opted-in provider`);
+    console.log(`🧩  Reserved slots        ${BROKER_AGGREGATE_NAME}: deprecated (1.16.0) aggregate; connect to each slot instead`);
     console.log(`                          ${BROKER_PROVIDER_NAME}: broker_info, providers_list, provider_status, broker_guide, broker_diagnose`);
     if (mountedPrefixes.length > 0) {
         console.log(`📁  Static mounts         ${mountedPrefixes.map((prefix) => `${localhost}${prefix === "/" ? "/" : prefix + "/"}`).join("  ")}`);
