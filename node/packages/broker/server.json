@@ -3,7 +3,7 @@
     "name": "io.github.pandaGaume/mcp-broker",
     "title": "CyanMycelium MCP Broker",
     "description": "One MCP endpoint for agents and their harnesses: web pages, chat rooms, services, tools and devices.",
-    "version": "1.15.0",
+    "version": "1.16.0",
     "websiteUrl": "https://pandagaume.github.io/mcp-broker/",
     "repository": {
         "url": "https://github.com/pandaGaume/mcp-broker",
@@ -22,7 +22,7 @@
             "registryType": "npm",
             "registryBaseUrl": "https://registry.npmjs.org",
             "identifier": "@cyanmycelium/mcp-broker",
-            "version": "1.15.0",
+            "version": "1.16.0",
             "runtimeHint": "npx",
             "transport": {
                 "type": "stdio"
