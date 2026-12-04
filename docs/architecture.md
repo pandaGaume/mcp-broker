@@ -126,7 +126,9 @@ exactly the moment it matters.
 `_broker` proxies nothing. It is an introspection server, not a route to other
 slots.
 
-## The reserved `_all` slot: aggregation
+## The reserved `_all` slot: aggregation (deprecated)
+
+> **Deprecated (1.16.0).** `_all` keeps working in 1.x, is disabled by default in 2.0, and will be removed. Connect clients to each provider's own slot; follow which slots exist through `_broker`. Why, and the migration: [design/all-deprecation.md](design/all-deprecation.md) (in French).
 
 `_all` presents the union of the tools and prompts of every **opted-in**
 provider as a single MCP server, over the same client-side endpoints

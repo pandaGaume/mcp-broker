@@ -135,7 +135,11 @@ A tunnel-level refusal comes back as an envelope whose payload is a JSON-RPC
 error with `id: null` and code `-32000` (slot unavailable) or `-32001`
 (registration forbidden).
 
-## 6. Joining the `_all` aggregate
+## 6. Joining the `_all` aggregate (deprecated)
+
+**`_all` is deprecated** (1.16.0) and disabled by default in 2.0: leave the
+opt-in out of new providers. Clients reach your slot at `/<slot>/mcp`. The rest
+of this section is for providers that still serve an old host through `_all`.
 
 A provider is NOT in `_all` by default. Opting in is per provider and depends on
 how the provider reaches the broker.
@@ -192,7 +196,7 @@ dropped from `_all` silently, with no log and no retry.
 
 1. **Connect.** Open the WebSocket at the path that matches your transport.
 2. **Register.** Slot-scoped: automatic, from the URL. Multiplex: from the first
-   envelope, which the SDK sends on open. Optionally opt into `_all` first.
+   envelope, which the SDK sends on open.
 3. **Release.** Close the socket. There is no release message: the only control
    frame the broker understands is the registration frame. On close the broker
    clears the slot and fails every in-flight request with

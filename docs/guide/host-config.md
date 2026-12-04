@@ -19,9 +19,9 @@ so a page opened ten minutes into the session appears in the host's tool list
 live. Only calls fail meanwhile, with `-32000 ... not connected yet`.
 
 Brokers up to 1.13 refused `initialize` on such a slot, and the bridge had to be
-pinned to `_all`. That still works: `_all` is frozen, tools and prompts only,
-and stays the choice for one entry that must follow a changing set of
-providers. `_broker` gives introspection only.
+pinned to `_all`. `_all` is deprecated since 1.16.0 (pinning the bridge to it
+warns at start, and 2.0 disables it by default): pin the bridge to the
+provider's own slot. `_broker` gives introspection only.
 
 Hosts on protocol 2026-07-28 (Claude Code 2.1.292 and later) probe with
 `server/discover` first. Over Streamable HTTP the broker relays that revision
@@ -59,7 +59,7 @@ cannot bind the port and dies; the host reports `Connection closed` with no
 cause, and the real cause (`EADDRINUSE`) is only in the host's
 `mcp-server-<name>.log`. If you want two logical servers visible to the host,
 publish both into the one broker and reach the second slot over Streamable HTTP
-(`/<slot>/mcp`), or let `_all` union their tools.
+(`/<slot>/mcp`).
 
 If a broker is already running on the port from another launcher, give the host
 entry a different `MCP_BROKER_PORT`, or drop the host entry and reach the
@@ -78,7 +78,7 @@ this is why.
 
 | variable | default | meaning |
 |---|---|---|
-| `MCP_BROKER_STDIO_PROVIDER` | unset | slot the stdin/stdout bridge serves: your provider's slot, or `_all` |
+| `MCP_BROKER_STDIO_PROVIDER` | unset | slot the stdin/stdout bridge serves: your provider's slot (`_all` is deprecated) |
 | `MCP_BROKER_PORT` | `3000` | TCP port |
 | `MCP_BROKER_HOST` | `0.0.0.0` | bind interface; `127.0.0.1` keeps it local |
 | `MCP_BROKER_CONFIG` | unset | path to a JSON config file |
@@ -95,8 +95,7 @@ config file's own directory.
 
 ## 6. Verifying the wiring
 
-From inside the host, the aggregated introspection tools are named
-`_broker-broker_info`, `_broker-providers_list`, `_broker-provider_status`,
-`_broker-broker_guide` and `_broker-broker_diagnose`. If you can see those, the
-bridge works and `_all` is alive. If you can see nothing else, no provider has
-opted into the aggregate: call `_broker-broker_diagnose` and it will say so.
+From inside the host, the bridged slot's tools appear once its provider
+attaches. Until then the list is empty, which is not an error. To see why, add
+a host entry for `_broker` over Streamable HTTP (`http://<host>/_broker/mcp`)
+and call `broker_diagnose`, or `provider_status({ name })` for the slot.

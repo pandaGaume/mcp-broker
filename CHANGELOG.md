@@ -213,6 +213,23 @@ repository; the changes it needed for this release are listed under
   OIDC after npm; `sync-versions.mjs` keeps the entry's versions, description,
   name and package in step with the package.
 
+### Deprecated
+
+- **broker** The `_all` aggregate. It keeps working in 1.x; 2.0 disables it by
+  default, and a later major removes it. Clients connect to each provider's own
+  slot, one host entry per slot (`/<slot>/mcp`), and follow which slots exist
+  through `_broker` (`providers_list`, or `resources/subscribe` on
+  `broker://providers`). Signals: `_all`'s `initialize` result carries
+  `instructions` announcing the deprecation, the first client request on `_all`
+  is logged once, the CLI warns at start when `MCP_BROKER_STDIO_PROVIDER` is
+  `_all`, and `broker_diagnose` reports `aggregate-deprecated` while the bridge
+  targets `_all` or a client is on it. The `aggregate` opt-in (transport option,
+  config key, registration frame) is deprecated with it. The membership rules
+  `aggregate-empty` and `aggregate-missing-live-slots` now only run while `_all`
+  is in use, and `stdio-bridge-target-unreachable` no longer recommends `_all`:
+  it is an `info` while the bridged slot waits for its provider. Why:
+  [docs/design/all-deprecation.md](docs/design/all-deprecation.md) (in French).
+
 ### Coordinated releases
 
 - `@cyanmycelium/mcp-core` 1.4.0: every runtime operation of an adapter or a

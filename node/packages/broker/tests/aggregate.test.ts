@@ -113,7 +113,11 @@ describe("aggregate _all slot", () => {
         const client = await rpcClient(`${BASE}/_all`);
         sockets.push(client.ws);
 
-        await client.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+        const opened = (await client.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } })).result as {
+            instructions?: string;
+        };
+        // `_all` is deprecated (1.16.0): every client is told so on initialize.
+        expect(opened.instructions).toMatch(/deprecated since mcp-broker 1\.16\.0/);
 
         // `_all` also aggregates the broker's own `_broker` slot; filter it out
         // when asserting the external providers' tool set.
@@ -182,6 +186,8 @@ describe("aggregate _all slot", () => {
         const report = JSON.parse(diagnosis.content[0].text) as { checksSkipped: { id: string }[]; problems: { id: string }[] };
         expect(report.checksSkipped.map((c) => c.id)).not.toContain("aggregate-empty");
         expect(report.problems.map((p) => p.id)).not.toContain("aggregate-empty");
+        // Clients of the earlier tests are still on `_all`.
+        expect(report.problems.map((p) => p.id)).toContain("aggregate-deprecated");
     });
 
     it("tells, per slot, whether the provider is in _all and since when it attached", async () => {

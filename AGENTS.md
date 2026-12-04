@@ -4,13 +4,13 @@ Read this file first. It is written for an AI coding agent told "embed mcp-broke
 
 ## 0. Ask the broker instead of reading docs
 
-A **running** broker documents itself over MCP on the reserved `_broker` slot (and through `_all`, which aggregates it). If you can reach one, do that instead of reading this file:
+A **running** broker documents itself over MCP on the reserved `_broker` slot. If you can reach one, do that instead of reading this file:
 
 | call | gives you |
 |---|---|
 | `broker_guide({ topic? })` | six Markdown pages: `index`, `publish-provider`, `connect-client`, `host-config`, `deploy`, `troubleshooting` |
 | resources `broker://guide/{topic}` | the same pages, as MCP resources |
-| `broker_diagnose({ slot? })` | live state **plus** proven problems, each with `symptom`, `evidence`, `fix`; since 1.3.1 it also reads `_all` membership (`aggregate-empty`, `aggregate-missing-live-slots`) |
+| `broker_diagnose({ slot? })` | live state **plus** proven problems, each with `symptom`, `evidence`, `fix`; it reports `aggregate-deprecated` while anything still uses `_all` (1.16.0) |
 | `broker_info` | identity, version, uptime, bind address, TLS, the effective URL paths |
 | `providers_list` / `provider_status({ name })` | every slot / one slot in detail |
 
@@ -59,7 +59,7 @@ What usually ends up in a slot, in the order this file treats them: a **web page
 
 WebMCP follows a W3C Community Group draft and is experimental in `mcp-core` (1.5.0 and later); the browser needs WebMCP enabled (Chrome: `chrome://flags/#enable-webmcp-testing`). Details and limits: the WebMCP section of the [mcp-core README](https://github.com/pandaGaume/mcp-core#webmcp-150-experimental).
 
-The `_all` opt-in rides on one frame, `{"jsonrpc":"2.0","method":"notifications/register","params":{"aggregate":true}}`, sent first on the socket by provider 0.2.0 and by `libmcpb`. A broker older than 1.3.0 does not know that frame: the slot works, the provider stays out of `_all`. Pair provider 0.2.x and `c/` with broker 1.3.0 or later.
+The `_all` opt-in (deprecated with `_all`, 1.16.0) rides on one frame, `{"jsonrpc":"2.0","method":"notifications/register","params":{"aggregate":true}}`, sent first on the socket by provider 0.2.0 and by `libmcpb`. A broker older than 1.3.0 does not know that frame: the slot works, the provider stays out of `_all`. Pair provider 0.2.x and `c/` with broker 1.3.0 or later.
 
 ## 3. The pairing rule
 
@@ -108,7 +108,7 @@ Observable signatures, if you are debugging one:
 }
 ```
 
-**Connect to the slot itself: it is the primary path** (1.14.0). The host sends `initialize` the instant it launches and treats a failure as a dead server, while your provider does not exist yet. On a slot with no provider the broker now answers `initialize` itself, lists nothing, and, when the provider attaches, handshakes it and sends `notifications/tools/list_changed` (and the prompts and resources ones): the host re-reads and the tools appear. Only calls fail meanwhile (`-32000 ... not connected yet`). Up to broker 1.13, a real slot refused `initialize` and the bridge had to be pinned to `_all`; that still works, `_all` is frozen (§5).
+**Connect to the slot itself: it is the primary path** (1.14.0). The host sends `initialize` the instant it launches and treats a failure as a dead server, while your provider does not exist yet. On a slot with no provider the broker now answers `initialize` itself, lists nothing, and, when the provider attaches, handshakes it and sends `notifications/tools/list_changed` (and the prompts and resources ones): the host re-reads and the tools appear. Only calls fail meanwhile (`-32000 ... not connected yet`). Up to broker 1.13, a real slot refused `initialize` and the bridge had to be pinned to `_all`; `_all` is deprecated since 1.16.0 (§5), and pinning the bridge to it now warns at start.
 
 **One broker per port.** A second host entry spawning another broker cannot bind and dies; the host says `Connection closed` and the real `EADDRINUSE` diagnosis is only in `mcp-server-<name>.log`.
 
@@ -126,7 +126,7 @@ Observable signatures, if you are debugging one:
 }
 ```
 
-No second process and no start-order problem: the host talks to the slot when it needs it. One entry per slot, `/<slot>/mcp`; `_broker` for introspection; `_all` only if one entry must follow a changing set of providers.
+No second process and no start-order problem: the host talks to the slot when it needs it. One entry per slot, `/<slot>/mcp`; `_broker` for introspection, and for following which slots exist (`providers_list`, or `resources/subscribe` on `broker://providers`). Not `_all`: deprecated (§5).
 
 ### 4b. Browser provider
 
@@ -145,7 +145,7 @@ addEventListener("pagehide", () => transport.close());
 ```
 
 - `server.start()` resolving means **the socket reported itself open**. It is not a connection guarantee and not proof the broker accepted the slot: a refusal arrives afterwards as a `1008` close whose reason says which refusal it was. Do not log "connected" there.
-- `{ aggregate: true }` is what puts the slot in `_all`. Without it the slot is reachable at `/<slot>/mcp` but invisible to any stdio host bridged to `_all`.
+- `{ aggregate: true }` puts the slot in `_all`, which is deprecated (1.16.0): leave it out in new code. Clients reach the slot at `/<slot>/mcp`.
 - A bundler is required. Both packages ship ESM under `dist/`, no `browser` field, no UMD.
 - **Provider authentication cannot work from a browser.** The secret is read from `X-Provider-Token` or `Authorization: Bearer`, and the browser `WebSocket` constructor cannot set headers. If the broker has a provider secret, every browser provider is refused with HTTP 401 that reaches your page as a bare `error` event. Run without a provider secret, or terminate provider auth in a reverse proxy.
 - On Node 20 assign `globalThis.WebSocket` before connecting; Node 22+ has one.
@@ -181,9 +181,9 @@ await tunnel.stop();
 | slot | what it is | anti-goal |
 |---|---|---|
 | `_broker` | The broker's own introspection MCP server: `broker_info`, `providers_list`, `provider_status`, `broker_guide`, `broker_diagnose`, plus resources `broker://info`, `broker://providers`, `broker://providers/{name}`, `broker://guide/{topic}` | It proxies **nothing**. It is not a route to other slots. |
-| `_all` | An aggregate presenting the union of the tools and prompts of every **opted-in** provider as one MCP server. **Frozen** | It is **not** a proxy and **not** automatic. |
+| `_all` | **Deprecated (1.16.0); disabled by default in 2.0, removed later.** An aggregate presenting the union of the tools and prompts of every **opted-in** provider as one MCP server | It is **not** a proxy and **not** automatic. Do not build on it |
 
-**`_all` is frozen** (1.14.0): it keeps tools and prompts and takes no MCP extension (no resources, Skills, Apps UI, Events or Tasks), because those bind what they serve to the server it comes from, and an aggregate mixes origins. Connect to a provider's own slot for anything else; that is the primary path (§4a). `_all` remains for one host entry that must follow a changing set of providers.
+**`_all` is deprecated** (1.16.0). It was frozen in 1.14.0: it keeps tools and prompts and takes no MCP extension (no resources, Skills, Apps UI, Events or Tasks), because those bind what they serve to the server it comes from, and an aggregate mixes origins. Connect to each provider's own slot, one host entry per slot (§4a); to follow which slots exist, use `_broker` (`providers_list`, `broker://providers`). In 1.x `_all` keeps working: its `initialize` carries `instructions` announcing the deprecation, the first client on it is logged, and `broker_diagnose` reports `aggregate-deprecated`. 2.0 disables it by default. Why, and the migration table: [docs/design/all-deprecation.md](docs/design/all-deprecation.md) (in French).
 
 `_all`, precisely:
 
@@ -269,9 +269,9 @@ Implemented on `main`, not in any released broker yet (1.15.0 and earlier ignore
 | WebSocket closes `1008 Slot already held by a live provider` after a reload | a stale socket still holds the slot and answered the last heartbeat | release on `pagehide`; under the default `providerTakeover: "liveness"` the newcomer takes the slot as soon as the incumbent misses a ping (one interval, default 30 s). `"reject"` never hands over; `"always"` needs `providerAuth` and the same principal, else it falls back to `"liveness"` and says so |
 | MCP host: `Connection closed`, no cause | a second broker could not bind the port | one broker per port; read `mcp-server-<name>.log` for `EADDRINUSE` |
 | HTTP 403 `invalid_origin` from a page the broker itself serves | **a static mount does not exempt the origin it serves** | list that exact origin (scheme and port included) in `allowedOrigins` / `MCP_BROKER_ALLOWED_ORIGINS` |
-| `Provider "<slot>" not connected` at host start | broker 1.13 or earlier: a slot without a provider refused `initialize` | upgrade (the slot now answers `initialize` itself and announces the tools later), or point `MCP_BROKER_STDIO_PROVIDER` at `_all` |
+| `Provider "<slot>" not connected` at host start | broker 1.13 or earlier: a slot without a provider refused `initialize` | upgrade (the slot now answers `initialize` itself and announces the tools later) |
 | Tools of a slot stay empty in the host | the provider never attached, or the host ignores `tools/list_changed` | `provider_status({ name })`; reconnect the host once the provider is up |
-| `_all` shows only `_broker-*` tools | nothing opted in | see §5; verify with `tools/list` on `_all`, never assume an opt-in took |
+| `_all` shows only `_broker-*` tools | nothing opted in | connect to the provider's own slot instead: `_all` is deprecated (§5) |
 | Host's tool list goes empty after enabling authorization | the stdio bridge is anonymous | grant the anonymous subject, or stop bridging in authorized deployments |
 | Browser provider gets a bare `error` event | provider auth is on; a browser cannot send the header | run without a provider secret, or authenticate in a proxy |
 | `-32601 Method not found` on `_all` | `_all` covers tools and prompts only | use the provider's own slot |
@@ -298,7 +298,7 @@ Implemented on `main`, not in any released broker yet (1.15.0 and earlier ignore
 
 - `start()` resolving is **not** a connection guarantee, on either side of the tunnel.
 - A `www` static mount does **not** exempt the origin it serves from the origin check. Conversely, the origin check covers the **HTTP** client endpoints only (`/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages`): a WebSocket upgrade carries no origin check at all.
-- `_all` is **not** automatic, **not** a proxy, and does **not** carry resources.
+- `_all` is **deprecated**, **not** automatic, **not** a proxy, and does **not** carry resources.
 - `_broker` routes to **nothing** else.
 - Grammar files (`.mcp-broker/grammars/<userAgent>/<locale>.json`, `MCP_BROKER_LOCALE`) reword the `_broker` tools, resources and templates **only**. Provider tools are relayed as published, on their slot and in `_all`; a provider localizes its own descriptions in its own server.
 - Slots are **not** declared. An unknown name is not an error; it is an empty slot that answers `not connected`.

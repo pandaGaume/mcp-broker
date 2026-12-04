@@ -44,7 +44,15 @@ slot appearing, a provider attaching or detaching, a slot joining or leaving
 when you need them. A slot name is percent-encoded in its URI, so slot `a/b`
 is `broker://providers/a%2Fb`.
 
-### `_all`
+### `_all` (deprecated)
+
+**Deprecated** (1.16.0): in 1.x it keeps working, its `initialize` result carries
+`instructions` announcing the deprecation, and `broker_diagnose` reports
+`aggregate-deprecated` while it is in use; 2.0 disables it by default. Connect
+to each provider's own slot instead: it serves everything the provider
+publishes (resources, Apps UI, Events included) under its own tool names. To
+follow which slots exist, call `providers_list` on `_broker`, or subscribe to
+`broker://providers`.
 
 An aggregate, not a proxy. It presents the union of the tools and prompts of
 every **opted-in** provider as one MCP server. Membership covers configured
