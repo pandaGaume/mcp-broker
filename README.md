@@ -82,6 +82,7 @@ An agent acts with someone's authority, and the broker is where that is checked:
 - **What**: providers declare their resources, capabilities and engineering limits; the broker decides, per call, with roles, inherited permissions and explicit deny ([docs/hierarchical-authorization.md](docs/hierarchical-authorization.md)).
 - **How much**: budgets and concurrency limits per resource, intersected across provider and operator rules.
 - **What happened**: every decision and every reported result is audited, linked to a W3C trace that crosses into the provider ([docs/telemetry.md](docs/telemetry.md)).
+- **Who did it, all the way down** (specified, planned for 1.16.0): where the operator grants it, the broker tells a provider who is calling and audits every time it does, so a SCADA journal, a room log or any native record names the actor and joins the broker's audit by `correlationId` and `traceId` ([docs/caller-disclosure.md](docs/caller-disclosure.md)).
 
 All of it is optional: without a security file nothing is enforced, which suits local development, and [HOWTO.md](HOWTO.md) (in French) goes from there to production with OAuth.
 
@@ -209,6 +210,7 @@ Start with **[AGENTS.md](AGENTS.md)** if you want one file that covers the decis
 - [docs/authorization.md](docs/authorization.md): OAuth 2.1 resource server, provider auth, `_all` scope filtering (opt-in)
 - [docs/hierarchical-authorization.md](docs/hierarchical-authorization.md): roles, ISA-95-aligned resource paths, inherited permissions, explicit deny, and provider namespaces
 - [docs/telemetry.md](docs/telemetry.md), provider trace transport, MCU codec, bounded queue, OTLP export and PDU security
+- [docs/caller-disclosure.md](docs/caller-disclosure.md): caller disclosure and the traceability chain, its rules (broker, operator, provider), its audit event (specified, planned for 1.16.0)
 - [c/README.md](c/README.md), [c/libmcpb/README.md](c/libmcpb/README.md), [c/espressif/README.md](c/espressif/README.md), [c/unreal/README.md](c/unreal/README.md): the device side, the tunnel client in C, the ESP32 component, the Unreal plugin
 - [node/packages/broker/docs/config.md](node/packages/broker/docs/config.md): every config key, default, and env var
 - [CHANGELOG.md](CHANGELOG.md)

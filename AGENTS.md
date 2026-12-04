@@ -232,6 +232,15 @@ A provider that serves its own kind of resource (SCADA first) can make the broke
 - **In tests**: `startTestBroker({ callers, providers, policy, protectedSlots })` from `@cyanmycelium/mcp-broker/testing` does all of the above with no authorization server; see [docs/testing.md](node/packages/broker/docs/testing.md).
 - **Security file**: `securityFile` in `config.json` or `MCP_BROKER_SECURITY_FILE`. Holds `auth`, `providers`, `authorization`. Fails closed; no secret in clear; `auth` in both files refuses the start. Its hash starts every `policyVersion` (`broker_info`).
 
+### Caller disclosure (specified, planned for 1.16.0)
+
+Not in any released broker yet. The contract and its numbered rules are in [docs/caller-disclosure.md](docs/caller-disclosure.md); build against them.
+
+- An operator rule in the security file, `authorization.callerDisclosure: [{ id, provider | upstream, slots?, subjects? }]`, names **a provider identity and its slots**. A provider never grants it to itself.
+- On a covered request the caller meta gains `subject: { ids }` (subject kinds `user`, `service`, `client` by default; `group` only when listed) and `disclosure: <rule id>`. Empty `ids`: the caller is not identified. No `subject`: nothing disclosed.
+- Every disclosure is audited (`phase: "disclosure"`), whatever `logAllowed` says.
+- A provider records `subject.ids` with `correlationId` and `traceId`, trusts the key only on its broker connection, and never grants more than the broker decided.
+
 ### Engineering limits by resource pattern (1.7.0)
 
 - Declarations accept `{ resourcePattern: "/nord/valves/{id}", where: { id: "V-1\\d{2}" }, limits: { maxValue: 60 } }` in `resources`, alongside concrete entries. A pattern cannot carry `resource`, `resourcePath` or `effect`. Literal segments, `*`, a final `**` and named `{segment}` are supported; `where` only constrains named segments, with full-segment RE2 matching. Patterns must stay inside the namespace and provider `allowedResources`.
@@ -317,7 +326,7 @@ Start with **[`samples/`](samples/)**. Every sample starts what it needs, proves
 | [`c/unreal/Sample/`](c/unreal/Sample/) | the same provider from Unreal Engine 5, two slots on one socket, headless with `-game -nullrhi` |
 | [`c/tests/roundtrip/`](c/tests/roundtrip/) and [`c/tests/soak/`](c/tests/soak/) | the C client against the Node broker: slots, `_all`, broker kill and restart; and an overnight load with the numbers a leak would move |
 
-Reference docs, deepest last: [broker README](node/packages/broker/README.md) → [config reference](node/packages/broker/docs/config.md) → [endpoints](docs/endpoints.md) → [protocol](docs/protocol.md) → [architecture](docs/architecture.md) → [authorization](docs/authorization.md). For the device side: [c/README.md](c/README.md) → [libmcpb](c/libmcpb/README.md) → [ESP-IDF](c/espressif/README.md) → [Unreal](c/unreal/README.md).
+Reference docs, deepest last: [broker README](node/packages/broker/README.md) → [config reference](node/packages/broker/docs/config.md) → [endpoints](docs/endpoints.md) → [protocol](docs/protocol.md) → [architecture](docs/architecture.md) → [authorization](docs/authorization.md) → [caller disclosure](docs/caller-disclosure.md). For the device side: [c/README.md](c/README.md) → [libmcpb](c/libmcpb/README.md) → [ESP-IDF](c/espressif/README.md) → [Unreal](c/unreal/README.md).
 
 ## Deployment plugins
 

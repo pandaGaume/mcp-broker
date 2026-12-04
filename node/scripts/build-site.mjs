@@ -185,6 +185,7 @@ function llmsTxt(guides) {
         entry("docs/authorization.md", "OAuth 2.1 resource server, provider authentication, scopes, `_all` filtering"),
         entry("docs/hierarchical-authorization.md", "roles, ISA-95 aligned resource paths, inherited permissions, explicit deny, provider namespaces"),
         entry("docs/telemetry.md", "trace propagation, the `broker/telemetry` notification, OTLP export, PDU data security"),
+        entry("docs/caller-disclosure.md", "caller disclosure and the traceability chain: operator rules, wire contract, numbered rules, audit event (planned for 1.16.0)"),
         entry("node/packages/broker/docs/config.md", "every configuration key, default and environment variable"),
         entry("node/packages/broker/docs/execution-limits.md", "concurrency, rate and budget limits"),
         entry("node/packages/broker/docs/plugins.md", "deployment plugins, API version 1"),
