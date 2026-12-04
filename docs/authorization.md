@@ -25,6 +25,11 @@ OAuth scopes remain available as coarse gates. For industrial namespace
 authorization based on who, what, and where, see
 [Hierarchical authorization](hierarchical-authorization.md).
 
+A provider is not told who calls it. Where the operator decides otherwise,
+[caller disclosure](caller-disclosure.md) (planned for 1.16.0) gives a named
+provider identity the caller's subject ids and audits each disclosure, so the
+provider's own records can name the actor.
+
 ---
 
 ## Model

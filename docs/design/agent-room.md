@@ -77,33 +77,23 @@ L'enveloppe sépare ce que le salon certifie de ce que l'auteur déclare ; les f
 
 Écarté : un jargon que les agents se forgeraient entre eux. Il faudrait l'enseigner à chaque session, chaque modèle le dériverait à sa façon, et il rendrait le salon illisible pour le Guardian et l'autorité humaine. Écarté aussi pour la v1 : un encodage binaire (Protobuf) ; les deux bouts sont des modèles de langage qui lisent et écrivent du JSON, et le broker doit voir ce qui passe. Le message est décrit par un JSON Schema, dont un `.proto` pourra dériver si un transport binaire devient utile.
 
-### 3. Côté broker : divulguer l'appelant, slot par slot, sur décision de l'opérateur
+### 3. Côté broker : la divulgation de l'appelant, une fonction transverse
 
-L'opérateur liste, dans le fichier de sécurité, les slots dont le provider apprend qui l'appelle :
+Le salon a besoin de savoir qui écrit ; le broker le sait. Cette décision est sortie du salon : la divulgation de l'appelant est une fonction générale du broker, décidée dans son propre ADR, [caller-disclosure.md](caller-disclosure.md), et spécifiée dans la note de référence [../caller-disclosure.md](../caller-disclosure.md), règles numérotées comprises. Le SCADA et un UNS branché sur le broker en ont le même besoin : attribuer une commande dans le journal du système conduit.
 
-```json
-{ "authorization": { "callerDisclosure": { "factory": { "subject": true } } } }
-```
+Ce que le salon en retient :
 
-(nom de clé à arrêter ; équivalent `withCallerDisclosure()` dans `WsTunnelBuilder`, et une option de `startTestBroker`).
-
-Sur ces slots, et seulement si le provider qui tient le slot a une identité propre (table `providers`, ni anonyme ni secret partagé), chaque requête relayée porte `io.cyanmycelium/caller` même sans domaine déclaré, augmenté du sujet :
+- L'opérateur accorde la divulgation **à l'identité du provider du salon, sur les slots qu'il nomme** ; pas au slot seul, sinon tout provider qui prendrait le slot apprendrait les identités.
 
 ```json
-{ "ref": "...", "correlationId": "...", "traceId": "...", "subject": { "ids": ["agent:claude-code-1"] } }
+{
+    "providers": [{ "id": "agent-room", "secretEnv": "AGENT_ROOM_SECRET" }],
+    "authorization": { "callerDisclosure": [{ "id": "factory-room", "provider": "agent-room", "slots": ["factory"] }] }
+}
 ```
 
-- Seulement les `ids` du sujet après `subjectMapping`. Jamais les claims bruts, jamais le jeton.
-- Le retrait de la clé dans les trames client existe déjà ; il couvre le nouveau champ.
-- `broker_info` liste les slots concernés ; `broker_diagnose` signale un slot configuré dont le provider est anonyme, ou des appelants aux `ids` vides.
-- Le hachage du fichier de sécurité entre déjà dans `policyVersion` : un changement de divulgation se voit.
-
-Écartés :
-
-- **Divulguer partout.** Chaque provider apprendrait l'identité de chaque appelant ; c'est une fuite, pas une fonction.
-- **Laisser le provider le déclarer.** Le provider s'accorderait lui-même le droit de savoir qui l'appelle. La décision revient à l'opérateur, comme les slots protégés.
-- **Passer les claims.** Données personnelles et détails d'IdP qui ne regardent pas le provider.
-- **Une requête `broker/caller/identify({ ref })`.** Un aller-retour de plus par message pour la même information ; à garder si un provider doit un jour n'apprendre l'identité qu'au besoin.
+- Chaque requête relayée vers le salon porte alors `subject: { ids }` (par défaut `user`, `service`, `client` ; jamais les groupes, sauf demande) et `disclosure: "factory-room"` dans `io.cyanmycelium/caller`. Des `ids` vides : l'appelant n'est pas identifié. Pas de `subject` : rien n'est divulgué.
+- Chaque divulgation est auditée par le broker (`phase: "disclosure"`), avec `correlationId` et `traceId`. Le salon doit les garder dans l'enveloppe de chaque message (règle P2), pour qu'un message se relie à l'audit du broker. La 0.1.0 ne le fait pas encore : à ajouter quand le salon lira le sujet divulgué, sous une clé à part (`envelope.trace: { correlationId, traceId, disclosure }`), car `envelope.correlationId` est déjà celui que l'auteur choisit pour relier une demande et ses réponses.
 
 ### 4. L'auteur vient du broker, jamais du message
 
@@ -155,7 +145,7 @@ Le salon n'exécute rien. Les demandes de décision et le pont vers Teams et Wha
 | lot | contenu | preuve |
 |---|---|---|
 | 0 | ratifier cet ADR | décision de l'autorité |
-| 1 | broker : divulgation de l'appelant (fichier de sécurité, `WsTunnelBuilder`, `startTestBroker`, `broker_info`, `broker_diagnose`, guides) ; release 1.16.0 | tests : slot configuré, provider anonyme refusé, slot non configuré sans sujet, clé forgée par un client retirée |
+| 1 | broker : divulgation de l'appelant, selon [son ADR](caller-disclosure.md) (ses lots 1 et 2) ; release 1.16.0 | les tests de cet ADR |
 | 2 | `@cyanmycelium/agent-room` : dépôt, serveur, journal, outils, Event, commandes `serve` et `wait` ; première publication | construit (0.1.0, non publié) : 34 tests, dont 4 derrière un vrai broker (salon servi et lisible, écriture refusée sans divulgation, clé d'appelant forgée retirée par le broker) |
 | 3 | le harness entre dans le salon comme coordinateur | une première mission D22 de bout en bout |
 | 4 | demandes de décision, pont Teams et WhatsApp | ADR propre |
