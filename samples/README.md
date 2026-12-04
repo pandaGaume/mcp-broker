@@ -81,13 +81,13 @@ A slot holds one provider socket. A reload whose predecessor's socket is still O
 
 ### 5. The stdio bridge targets a slot that exists before its provider
 
-`MCP_BROKER_STDIO_PROVIDER=<your slot>` or `_all`. A slot with no provider answers `initialize` itself (1.14.0) and pushes `notifications/tools/list_changed` when the provider attaches, so the host does not fail when it starts first, which for a browser-hosted provider is every time. Up to broker 1.13 a real slot refused the handshake and only `_all` worked; these samples keep `_all`, which unions every opted-in provider.
+`MCP_BROKER_STDIO_PROVIDER=<your slot>`. A slot with no provider answers `initialize` itself (1.14.0) and pushes `notifications/tools/list_changed` when the provider attaches, so the host does not fail when it starts first, which for a browser-hosted provider is every time. Up to broker 1.13 a real slot refused the handshake and only `_all` worked; some samples still use `_all`, which is deprecated since 1.16.0 (disabled by default in 2.0).
 
-### 6. Never rebuild an aggregated tool name
+### 6. Never rebuild an aggregated tool name (`_all`, deprecated)
 
 Through `_all` a tool is `<slot>-<tool>`, but the broker caps long names, hashes the overflow and appends `-2` to break ties. Read the name from `tools/list`.
 
-### 7. `_all` membership is opt-in, with one asymmetry
+### 7. `_all` membership is opt-in, with one asymmetry (`_all`, deprecated)
 
 | Source | Joins `_all` |
 |---|---|
@@ -104,7 +104,7 @@ Through `_all` a tool is `<slot>-<tool>`, but the broker caps long names, hashes
 | Slot | What it is |
 |---|---|
 | `_broker` | Introspection and self-documentation. `broker_info`, `providers_list`, `provider_status`, `broker_guide`, `broker_diagnose`. Always present, needs no provider. |
-| `_all` | Live aggregate of every opted-in provider. Present from startup, answers `initialize` itself, prefixes tool names, pushes `tools/list_changed`. The right target for an MCP host. |
+| `_all` | **Deprecated (1.16.0).** Live aggregate of every opted-in provider, tools and prompts only, prefixed names. Connect to each provider's own slot instead. |
 
 Neither can be claimed by a provider: the broker refuses with close code 1008.
 

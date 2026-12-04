@@ -55,6 +55,7 @@ export type BrokerDiagnosisRuleId =
     | "aggregate-empty"
     | "aggregate-missing-live-slots"
     | "stdio-bridge-target-unreachable"
+    | "aggregate-deprecated"
     | "self-served-page-blocked"
     | "protected-slot-unconfirmed"
     | "declaration-owner-offline"
@@ -365,6 +366,11 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
     }
 
     // -- Aggregate rules ---------------------------------------------------
+    // `_all` is deprecated: its membership is only worth reporting while
+    // something uses it, never as a nudge to opt providers in.
+    const aggregateSlot = slots.find((s) => s.name === BROKER_AGGREGATE_NAME);
+    const aggregateClients = (aggregateSlot?.clientCount ?? 0) + (aggregateSlot?.sessionCount ?? 0);
+    const aggregateInUse = bridgeTarget === BROKER_AGGREGATE_NAME || aggregateClients > 0;
     if (!aggregate) {
         checksSkipped.push({
             id: "aggregate-empty",
@@ -377,9 +383,9 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
             slot: BROKER_AGGREGATE_NAME,
             symptom: `The reserved "${BROKER_AGGREGATE_NAME}" aggregate slot is disabled on this broker.`,
             evidence: { enabled: false },
-            fix: `Nothing will union the providers, and a stdio MCP host has no always-available target except "${BROKER_PROVIDER_NAME}". Leave enableAggregateProvider unset (or set it to true) when building the tunnel if you want "${BROKER_AGGREGATE_NAME}" back.`,
+            fix: `Nothing to do: "${BROKER_AGGREGATE_NAME}" is deprecated (1.16.0), and 2.0 disables it by default. Clients connect to each provider's own slot. Set enableAggregateProvider when building the tunnel only if an old host still needs it.`,
         });
-    } else if (slot === undefined) {
+    } else if (slot === undefined && aggregateInUse) {
         const aggregatedProviders = aggregate.providers.filter((name) => !isReservedBrokerSlot(name));
         const liveOutside = connectedProviderSlots.filter((s) => !aggregate.providers.includes(s.name));
 
@@ -411,22 +417,46 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
             reason: "This broker context does not implement getStdioBridgeTarget(), so the stdio bridge's target cannot be read. Check MCP_BROKER_STDIO_PROVIDER by hand.",
         });
     } else if (bridgeTarget !== null && !isReservedBrokerSlot(bridgeTarget)) {
+        // Since 1.14.0 a slot with no provider answers initialize itself and
+        // announces the tools when the provider attaches: pinning the bridge to
+        // the provider's own slot is the primary path, not a mistake.
         const target = slots.find((s) => s.name === bridgeTarget);
+        if (!target?.connected) {
+            problems.push({
+                id: "stdio-bridge-target-unreachable",
+                severity: "info",
+                slot: bridgeTarget,
+                symptom:
+                    `The stdio bridge is pinned to "${bridgeTarget}", which has no provider right now. ` +
+                    "The MCP host is connected all the same: the slot answered initialize with empty lists, and sends notifications/tools/list_changed when its provider attaches.",
+                evidence: { stdioBridgeTarget: bridgeTarget, targetConnected: false, targetTransport: target?.transport ?? "none" },
+                fix:
+                    `Start the provider on "${bridgeTarget}". If the tools never appear in the host, check that the provider registers exactly "${bridgeTarget}", ` +
+                    "and that the host re-reads its lists on list_changed (reconnect it once the provider is up otherwise).",
+            });
+        }
+    }
+
+    // -- `_all` is deprecated (1.16.0) ---------------------------------------
+    if ((slot === undefined || slot === BROKER_AGGREGATE_NAME) && aggregateInUse) {
         problems.push({
-            id: "stdio-bridge-target-unreachable",
-            severity: target?.connected ? "warning" : "error",
-            slot: bridgeTarget,
+            id: "aggregate-deprecated",
+            severity: "warning",
+            slot: BROKER_AGGREGATE_NAME,
             symptom:
-                `The stdio bridge is pinned to "${bridgeTarget}", which is not a reserved slot. ` +
-                (target?.connected
-                    ? "It happens to be connected right now, but it will not be at the next host start."
-                    : `It is not connected, so the MCP host's very first initialize is answered with -32000 not-connected and the host will treat this server as dead with no retry.`),
-            evidence: { stdioBridgeTarget: bridgeTarget, targetConnected: target?.connected ?? false, targetTransport: target?.transport ?? "none" },
+                `"${BROKER_AGGREGATE_NAME}" is deprecated since 1.16.0 and will be disabled by default in 2.0, and it is in use: ` +
+                [
+                    bridgeTarget === BROKER_AGGREGATE_NAME ? "the stdio bridge targets it" : "",
+                    aggregateClients > 0 ? `${aggregateClients} client connection(s) or session(s) are on it` : "",
+                ]
+                    .filter(Boolean)
+                    .join("; ") +
+                ".",
+            evidence: { stdioBridgeTarget: bridgeTarget ?? null, clientCount: aggregateSlot?.clientCount ?? 0, sessionCount: aggregateSlot?.sessionCount ?? 0 },
             fix:
-                `Set MCP_BROKER_STDIO_PROVIDER (or stdioProvider in the config file) to "${BROKER_AGGREGATE_NAME}". ` +
-                `An MCP host starts its servers before any provider can exist, so pinning a real slot fails every time. "${BROKER_AGGREGATE_NAME}" is registered before stdin is resumed, answers initialize itself, ` +
-                `already aggregates "${BROKER_PROVIDER_NAME}", and pushes notifications/tools/list_changed when a provider joins, so a provider that appears mid-session shows up live. ` +
-                `Use "${BROKER_PROVIDER_NAME}" instead if you only want the broker's introspection tools.`,
+                `Point each host entry at a provider's own slot: { "type": "http", "url": "<broker>/<slot>/mcp" }, one entry per slot, or MCP_BROKER_STDIO_PROVIDER=<slot> for a stdio host. ` +
+                `The slot serves everything its provider publishes (resources, Apps UI, Events included), under the provider's own tool names. ` +
+                `To follow which slots exist, call providers_list on "${BROKER_PROVIDER_NAME}", or subscribe to broker://providers.`,
         });
     }
 
@@ -721,7 +751,8 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
  */
 function aggregateOptInFix(): string {
     return (
-        `Membership in "${BROKER_AGGREGATE_NAME}" is opt-in, per provider, and the opt-in differs per kind. ` +
+        `Better: connect the client to the provider's own slot, since "${BROKER_AGGREGATE_NAME}" is deprecated (1.16.0) and 2.0 disables it by default. If it must stay a while: ` +
+        `membership in "${BROKER_AGGREGATE_NAME}" is opt-in, per provider, and the opt-in differs per kind. ` +
         "A WebSocket provider asks for it at registration: from the SDK, pass { aggregate: true } to the DirectTransport constructor or to MultiplexTransport.create; " +
         'driving the socket by hand on the slot-scoped path, send {"type":"register","aggregate":true} as the very FIRST frame, before any MCP traffic. ' +
         "Install your MCP message handler before either, because the broker sends initialize the moment it accepts the opt-in, and a provider that misses that handshake is dropped from the aggregate silently. " +

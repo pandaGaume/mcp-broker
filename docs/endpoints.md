@@ -122,7 +122,9 @@ Because `_broker` is a regular slot, it rides the same client authorization gate
 when auth is enabled: `/_broker/mcp` then needs a bearer token, and it can be
 placed behind a dedicated admin scope. See [authorization.md](authorization.md).
 
-## Reserved `_all` slot: the aggregate
+## Reserved `_all` slot: the aggregate (deprecated)
+
+> **Deprecated (1.16.0).** `_all` keeps working in 1.x, is disabled by default in 2.0, and will be removed. Connect clients to each provider's own slot; follow which slots exist through `_broker`. Why, and the migration: [design/all-deprecation.md](design/all-deprecation.md) (in French).
 
 The same client-side endpoints apply, with `<encodedName>` = `_all`. The
 aggregate is registered at broker startup, before the stdio bridge resumes

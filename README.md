@@ -45,7 +45,7 @@ The broker listens on `http://localhost:3000`. A harness that speaks Streamable 
 }
 ```
 
-A stdio-only host (Claude Desktop) launches the broker itself with `MCP_BROKER_STDIO_PROVIDER=<slot>`, and `_all` aggregates the tools and prompts of every provider that opted in, for one host entry that follows a changing set of providers. Both configurations are in [AGENTS.md §4](AGENTS.md#4-copy-pasteable-configurations).
+A stdio-only host launches the broker itself with `MCP_BROKER_STDIO_PROVIDER=<slot>`. The `_all` aggregate is deprecated since 1.16.0 ([why](docs/design/all-deprecation.md), in French): one host entry per slot is the way. Both configurations are in [AGENTS.md §4](AGENTS.md#4-copy-pasteable-configurations).
 
 ## The web page as an MCP server
 
@@ -204,7 +204,7 @@ The website, [pandagaume.github.io/mcp-broker](https://pandagaume.github.io/mcp-
 Start with **[AGENTS.md](AGENTS.md)** if you want one file that covers the decisions, or **[samples/](samples/)** if you would rather run something first: five self-contained integrations that start what they need and prove themselves end to end, indexed for agents in [samples/index.json](samples/index.json). Then, by depth:
 
 - [docs/packages.md](docs/packages.md): the packages, what belongs in each, and why `client` was split into `provider` and `consumer`
-- [docs/architecture.md](docs/architecture.md), overview, roles, request flow, the reserved `_broker` and `_all` slots
+- [docs/architecture.md](docs/architecture.md), overview, roles, request flow, the reserved `_broker` and `_all` (deprecated) slots
 - [docs/protocol.md](docs/protocol.md), provider WebSocket framing, JSON-RPC envelopes, the aggregate opt-in frame
 - [docs/endpoints.md](docs/endpoints.md): every HTTP and WS endpoint exposed by the broker
 - [docs/authorization.md](docs/authorization.md): OAuth 2.1 resource server, provider auth, `_all` scope filtering (opt-in)

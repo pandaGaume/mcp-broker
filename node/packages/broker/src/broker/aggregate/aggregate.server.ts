@@ -16,6 +16,16 @@ import { ProviderClientSession } from "./provider.client.session";
 /** MCP protocol version advertised by the aggregate server. */
 const PROTOCOL_VERSION = "2024-11-05";
 
+/**
+ * `_all` is deprecated (1.16.0): disabled by default in 2.0, removed later.
+ * Said to every client in `initialize`, so an agent reading the server's
+ * instructions learns it, and logged once per process.
+ */
+export const AGGREGATE_DEPRECATION =
+    'The "_all" aggregate is deprecated since mcp-broker 1.16.0 and will be disabled by default in 2.0. ' +
+    "Connect to each provider's own slot instead (http://<host>/<slot>/mcp): it serves everything the provider publishes, " +
+    "under the provider's own tool names. To follow which slots exist, call providers_list on _broker, or subscribe to broker://providers.";
+
 /** Opens an in-process client to a named provider slot. Supplied by WsTunnel. */
 export type InternalClientFactory = (providerName: string) => IInternalClient;
 
@@ -58,6 +68,9 @@ function describeSubject(subject: IAuthorizationSubject): string {
 export class AggregateServer implements IMessageTransport {
     /** Reserved provider slot the aggregate is published on. */
     static readonly SLOT = "_all";
+
+    /** One deprecation warning per process, not one per client. */
+    private static _deprecationLogged = false;
 
     private readonly _catalog = new AggregateCatalog();
     private readonly _sessions = new Map<string, ProviderClientSession>();
@@ -140,6 +153,10 @@ export class AggregateServer implements IMessageTransport {
      * an unhandled rejection with no slot attached and take the process down.
      */
     private _dispatch(data: string, principal: IPrincipal | null): void {
+        if (!AggregateServer._deprecationLogged) {
+            AggregateServer._deprecationLogged = true;
+            console.warn(`[broker] a client is using "${AggregateServer.SLOT}". ${AGGREGATE_DEPRECATION}`);
+        }
         void this._handleClientMessage(data, principal).catch((error: unknown) => {
             console.error(`[broker] aggregate: unhandled failure while serving a request on slot "${AggregateServer.SLOT}": ${describeError(error)}`);
         });
@@ -349,6 +366,7 @@ export class AggregateServer implements IMessageTransport {
                         protocolVersion: PROTOCOL_VERSION,
                         serverInfo: { name: AggregateServer.SLOT, version: "0" },
                         capabilities: { tools: { listChanged: true }, prompts: { listChanged: true } },
+                        instructions: AGGREGATE_DEPRECATION,
                     },
                 });
                 break;

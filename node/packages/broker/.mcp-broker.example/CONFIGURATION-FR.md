@@ -1021,7 +1021,8 @@ nécessaire.
 
 `true` fait entrer ce fournisseur dans le slot réservé `_all`, en plus de son
 propre `/fs/mcp`. Sans cette propriété, cet upstream stdio reste accessible par
-son slot direct uniquement.
+son slot direct uniquement. `_all` est **déprécié** (1.16.0) et désactivé par
+défaut en 2.0 : omettez cette clé dans les nouvelles configurations.
 
 Notez l'asymétrie : les entrées `stdioUpstreams` ne rejoignent **pas** `_all` par
 défaut, alors que les entrées `mcpServers` et `mcpbBundles` le font. Renseignez
@@ -1030,12 +1031,12 @@ souvenir.
 
 ## Passerelle stdio vers un hôte MCP
 
-Absent de `config.json`, mais c'est la raison pour laquelle on règle `aggregate`
-en premier lieu. Un second fichier de ce dossier,
-`config.stdio-bridge.json`, ajoute une clé :
+Absent de `config.json`. Un second fichier de ce dossier,
+`config.stdio-bridge.json`, ajoute une clé, le slot relié à l'hôte (ici
+l'upstream `fs`) :
 
 ```json
-"stdioProvider": "_all"
+"stdioProvider": "fs"
 ```
 
 Avec elle, le broker se comporte aussi comme un serveur MCP stdio : il lit du
@@ -1053,13 +1054,12 @@ l'hôte sur ce fichier :
 
 Deux points à ne pas manquer.
 
-- **Visez `_all`, pas un vrai slot.** `_all` existe dès le démarrage et répond
-  lui-même à la poignée de main, donc l'hôte se connecte même si aucun
-  fournisseur n'est encore arrivé, et il annonce les nouveaux outils au fur et à
-  mesure. Pointé sur un vrai slot, l'hôte démarre avant le fournisseur, reçoit
-  « non connecté » dès son premier message et abandonne. Pour un fournisseur
-  hébergé dans une page web, c'est garanti : la page ne peut pas être ouverte
-  avant le lancement de l'hôte. `_broker` répond toujours lui aussi, mais
+- **Visez le slot du fournisseur, pas `_all`.** Depuis la 1.14.0, un slot sans
+  fournisseur répond lui-même à la poignée de main : l'hôte se connecte même si
+  le fournisseur n'est pas encore arrivé, et le slot annonce les outils quand il
+  s'attache (pour une page web, il arrive toujours après). `_all` est
+  **déprécié** (1.16.0) : le broker prévient au démarrage quand la passerelle le
+  vise, et la 2.0 le désactive par défaut. `_broker` répond toujours lui aussi, mais
   n'offrira jamais que les cinq outils d'introspection. Le broker prévient au
   démarrage quand `stdioProvider` nomme un slot qu'il n'héberge pas.
 - **Gardez cela dans un fichier séparé.** Avec `stdioProvider`, la sortie

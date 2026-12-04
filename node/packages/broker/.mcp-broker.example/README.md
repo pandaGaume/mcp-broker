@@ -60,7 +60,7 @@ Property-by-property educational guides:
 
 `config.stdio-bridge.json` is the second, minimal file in this folder: it turns
 the broker into a stdio MCP server for a host such as Claude Desktop, bridged to
-the reserved `_all` slot.
+the `fs` upstream's own slot.
 
 ```json
 {
@@ -70,13 +70,10 @@ the reserved `_all` slot.
 }
 ```
 
-The example pins the bridge to `_all`, which unions every opted-in provider.
-Pinning it to one provider's slot works as well (1.14.0): a slot with no
-provider answers the handshake itself and pushes
-`notifications/tools/list_changed` when the provider attaches, so a browser page
-opened later shows up live. `_all` is frozen (tools and prompts only). Providers
-join `_all` by opting in: `aggregate: true` on an upstream, or
-`{ aggregate: true }` on `DirectTransport` / `MultiplexTransport.create`.
+Pin the bridge to one provider's slot (1.14.0): a slot with no provider answers
+the handshake itself and pushes `notifications/tools/list_changed` when the
+provider attaches, so a browser page opened later shows up live. Do not pin it
+to `_all`: deprecated since 1.16.0, disabled by default in 2.0.
 
 Keep that file separate from `config.json`: with `stdioProvider` set, stdout
 carries JSON-RPC and every log line moves to stderr, so a broker started that

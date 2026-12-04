@@ -103,7 +103,8 @@ function printHelp(): void {
             `  MCP_BROKER_PROTOCOL         "http" | "https" (default: auto from TLS)\n` +
             `  MCP_BROKER_TLS_CERT         PEM certificate path (enables HTTPS/WSS)\n` +
             `  MCP_BROKER_TLS_KEY          PEM private key path\n` +
-            `  MCP_BROKER_STDIO_PROVIDER   Bridge stdin/stdout to this provider ("_all" is the safe target)\n` +
+            `  MCP_BROKER_STDIO_PROVIDER   Bridge stdin/stdout to this slot (it answers initialize\n` +
+            `                              before its provider connects; "_all" is deprecated)\n` +
             `  MCP_BROKER_LOCALE           Locale for _broker tool descriptions (default en)\n` +
             `  MCP_BROKER_ALLOWED_ORIGINS  Comma-separated browser origins allowed on /<slot>/mcp,\n` +
             `                              /<slot>/sse and /<slot>/messages (default: none pass)\n` +
@@ -146,8 +147,8 @@ function printHelp(): void {
             `RESERVED SLOTS (always present, no provider needed)\n` +
             `  _broker   Introspection: broker_info, providers_list, provider_status,\n` +
             `            broker_guide (integration docs), broker_diagnose (live problem report)\n` +
-            `  _all      Live aggregate of every opted-in provider. The right target for\n` +
-            `            MCP_BROKER_STDIO_PROVIDER, since it exists before any provider connects.\n\n` +
+            `  _all      DEPRECATED (1.16.0; off by default in 2.0). Aggregate of every\n` +
+            `            opted-in provider. Connect to each provider's own slot instead.\n\n` +
             `Start here: call broker_guide on the _broker slot for the integration guide.\n` +
             `Full reference: https://github.com/pandaGaume/mcp-broker/tree/main/node\n\n`
     );
@@ -603,6 +604,13 @@ async function main(): Promise<void> {
 
     if (stdioProvider) {
         builder.withStdioClient(stdioProvider);
+        if (stdioProvider === BROKER_AGGREGATE_NAME) {
+            console.warn(
+                `[mcp-broker] MCP_BROKER_STDIO_PROVIDER="${BROKER_AGGREGATE_NAME}" bridges this host to a deprecated slot. ` +
+                    `Name the provider's own slot instead: it answers initialize before the provider connects, then announces its tools. ` +
+                    `A host that speaks Streamable HTTP needs no bridge: one { "type": "http", "url": "http://<host>/<slot>/mcp" } entry per slot.`
+            );
+        }
         warnIfStdioTargetUnknown(stdioProvider);
     }
 

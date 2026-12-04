@@ -1003,7 +1003,8 @@ directory.
 
 `true` makes this provider part of the reserved `_all` slot, in addition to its
 own `/fs/mcp`. Without it the stdio upstream is reachable through its own slot
-only.
+only. `_all` is **deprecated** (1.16.0) and disabled by default in 2.0: leave
+this key out in new configurations.
 
 Note the asymmetry: `stdioUpstreams` entries do **not** join `_all` by default,
 while `mcpServers` and `mcpbBundles` entries do. Set it explicitly either way
@@ -1011,11 +1012,11 @@ and you never have to remember which is which.
 
 ## Bridging an MCP host over stdio
 
-Not in `config.json`, but the reason most people set `aggregate` in the first
-place. A second file in this folder, `config.stdio-bridge.json`, adds one key:
+Not in `config.json`. A second file in this folder, `config.stdio-bridge.json`,
+adds one key, the slot the host is bridged to (here the `fs` upstream):
 
 ```json
-"stdioProvider": "_all"
+"stdioProvider": "fs"
 ```
 
 With it, the broker also behaves as a stdio MCP server: it reads JSON-RPC from
@@ -1032,13 +1033,12 @@ such as Claude Desktop to one slot. Point the host's config at that file:
 
 Two things to get right.
 
-- **Pin it to `_all`, not to a real slot.** `_all` exists from startup and
-  answers the handshake itself, so the host connects even though no provider has
-  arrived yet, and it announces new tools as providers join. Pinned to a real
-  slot, the host starts before the provider does, gets "not connected" for its
-  very first message, and gives up. For a provider hosted in a browser page that
-  is guaranteed: the page cannot possibly be open before the host launches.
-  `_broker` also always answers, but it only ever offers the five introspection
+- **Pin it to the provider's own slot, not to `_all`.** Since 1.14.0 a slot
+  with no provider answers the handshake itself, so the host connects even
+  though the provider has not arrived yet, and the slot announces the tools when
+  it attaches (for a browser page, it always arrives later). `_all` is
+  **deprecated** (1.16.0): the broker warns at startup when the bridge targets
+  it, and 2.0 disables it by default. `_broker` also always answers, but it only ever offers the five introspection
   tools. The broker warns at startup when `stdioProvider` names a slot it does
   not host.
 - **Keep it in its own file.** With `stdioProvider` set, standard output belongs

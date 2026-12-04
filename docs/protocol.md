@@ -31,6 +31,8 @@ and is warned about, then dropped.
 
 ### Registration and the `_all` opt-in
 
+> The `_all` aggregate is **deprecated** (1.16.0), and so is this opt-in: leave `aggregate` out in new providers. See [design/all-deprecation.md](design/all-deprecation.md) (in French).
+
 Registration on this path is implicit, but a provider may send one control frame
 **first** to ask for membership of the `_all` aggregate slot. Two shapes are
 accepted:

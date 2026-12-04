@@ -2,6 +2,8 @@
 
 **How to put the broker in an MCP host's config file: the two-entry pattern, and why the second entry must not spawn anything.**
 
+> **`_all` is deprecated (1.16.0).** This sample still pins the bridge to `_all`, which keeps working in 1.x. New configurations pin it to the provider's own slot, which answers `initialize` before its provider connects (1.14.0), and add one Streamable HTTP entry per slot. See [all-deprecation.md](../../docs/design/all-deprecation.md) (in French).
+
 ## Use this when
 
 You are wiring the broker into Claude Desktop, Claude Code, Cursor, VS Code or any other MCP host, and you want the host to see the broker's slots.

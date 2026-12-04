@@ -51,7 +51,7 @@ one is refused with `Provider "<n>" is reserved by the broker`.
 2. Binds the port.
 3. Starts the provider heartbeat and the request-timeout sweep, both on
    `unref`'d timers so they never hold a process open.
-4. Registers the `_all` aggregate slot.
+4. Registers the `_all` aggregate slot (deprecated).
 5. Wires and connects every configured upstream (`stdioUpstreams`, `mcpServers`,
    `mcpbBundles`). Upstreams marked `aggregate` join `_all` when they open.
 6. Attaches the stdio bridge, if configured, and resumes stdin.
@@ -105,7 +105,7 @@ directory.
     "port": 3000,
     "host": "127.0.0.1",
     "allowedOrigins": ["http://localhost:3000"],
-    "stdioProvider": "_all",
+    "stdioProvider": "plant",
     "www": { "mounts": [{ "urlPrefix": "/", "dir": "./www" }] },
     "stdioUpstreams": [
         { "name": "fs", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/data"], "aggregate": true }

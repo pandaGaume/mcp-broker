@@ -67,9 +67,10 @@ It does the correlation for you and names the fix.
 ## Reserved slots
 
 - `_broker`: this slot. Introspection only. It routes to nothing else.
-- `_all`: an aggregate that unions the tools and prompts of every opted-in
-  provider, including `_broker`. Tool names are prefixed `<slot>-<original>`.
-  It is the correct target for a stdio MCP host. See `broker://guide/host-config`.
+- `_all`: **deprecated** (1.16.0; disabled by default in 2.0, removed later).
+  An aggregate that unions the tools and prompts of every opted-in provider.
+  Do not build on it: connect to each provider's own slot, one host entry per
+  slot, and follow which slots exist here (`providers_list`, `broker://providers`).
 
 ## Vocabulary
 

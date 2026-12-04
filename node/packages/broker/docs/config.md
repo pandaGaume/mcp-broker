@@ -283,7 +283,7 @@ it here would look functional and do nothing.
 | `protocol` | `"http" \| "https"` | auto | `MCP_BROKER_PROTOCOL` | `auto` enables TLS when `tls.cert` + `tls.key` are set |
 | `locale` | `string` | `en` | `MCP_BROKER_LOCALE` | BCP-47 tag (`fr`, `fr-CA`, `zh-CN`, ...) |
 | `brokerName` | `string` | package name | (none) | Logical name in `broker_info` output. **Library-only**, see below |
-| `stdioProvider` | `string` | (unset) | `MCP_BROKER_STDIO_PROVIDER` | Bridge stdin/stdout to this slot: your provider's slot, or `_all`, see below |
+| `stdioProvider` | `string` | (unset) | `MCP_BROKER_STDIO_PROVIDER` | Bridge stdin/stdout to this slot: your provider's slot (`_all` is deprecated), see below |
 | `allowedOrigins` | `string[]` or `{ pattern, flags? }` | (unset) | `MCP_BROKER_ALLOWED_ORIGINS` | Browser origins allowed on the HTTP client endpoints, see below |
 | `providerHeartbeatIntervalMs` | `number` | `30000` | `MCP_BROKER_PROVIDER_HEARTBEAT_MS` | ws-level ping interval on provider sockets. `0` disables |
 | `providerRequestTimeoutMs` | `number` | `60000` | `MCP_BROKER_PROVIDER_REQUEST_TIMEOUT_MS` | Deadline for one provider request. `0` disables |
@@ -575,6 +575,10 @@ of its own. All three keys are file-only.
 
 Two things to read twice.
 
+The `aggregate` key belongs to the `_all` aggregate, which is **deprecated**
+(1.16.0) and disabled by default in 2.0; clients reach each upstream on its
+own slot whatever the key says.
+
 First, **the `aggregate` default is not uniform.** A `stdioUpstreams` entry is
 excluded from `_all` unless you write `"aggregate": true`; `mcpServers` and
 `mcpbBundles` entries are included unless you write `"aggregate": false`. The
@@ -705,9 +709,9 @@ instant it launches and treats a failure as a dead server, while your provider
 does not exist yet. A slot with no provider answers `initialize` itself, lists
 nothing, and when the provider attaches the broker handshakes it and sends
 `notifications/tools/list_changed`, so the tools appear live. Up to broker 1.13
-such a slot refused `initialize` and the bridge had to target `_all`, which
-still works (`_all` is frozen: tools and prompts only). `_broker` gives
-introspection only.
+such a slot refused `initialize` and the bridge had to target `_all`, which is
+deprecated since 1.16.0: the broker warns at start when the bridge targets it,
+and 2.0 disables `_all` by default. `_broker` gives introspection only.
 
 The broker notes at startup when `stdioProvider` names a slot it does not host
 itself, listing the slots it does: a mistyped name leaves the host empty.

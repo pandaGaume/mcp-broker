@@ -50,9 +50,7 @@ serves the integration guide over MCP, and diagnoses the deployment:
 | `broker_guide({ topic? })`, or read `broker://guide/{topic}` | six Markdown pages (`index`, `publish-provider`, `connect-client`, `host-config`, `deploy`, `troubleshooting`) with **this** broker's effective configuration injected into each |
 | `broker_diagnose({ slot? })` | live state plus the problems the broker can prove, each with `symptom`, `evidence` and a `fix` |
 
-Point any MCP client at `http://localhost:3000/_broker/mcp` and call them. From
-a stdio host bridged to `_all` they are named `_broker-broker_guide` and
-`_broker-broker_diagnose`. When something does not work, call `broker_diagnose`
+Point any MCP client at `http://localhost:3000/_broker/mcp` and call them. When something does not work, call `broker_diagnose`
 before reading anything: it does the correlation for you and names the fix.
 
 ### The one rule that costs the most time
@@ -282,7 +280,14 @@ Each provider entry from `providers_list` / `provider_status`:
   `resources/subscribe`. One that only grows is HTTP clients leaving without
   `DELETE`.
 
-### `_all`, the aggregate
+### `_all`, the aggregate (deprecated)
+
+> **Deprecated (1.16.0).** `_all` keeps working in 1.x: its `initialize` carries
+> `instructions` announcing the deprecation, and `broker_diagnose` reports
+> `aggregate-deprecated` while it is in use. 2.0 disables it by default, and a
+> later major removes it. Connect to each provider's own slot, one host entry per
+> slot; follow which slots exist with `providers_list` on `_broker` or a
+> subscription to `broker://providers`. Why: [all-deprecation.md](../../../docs/design/all-deprecation.md) (in French).
 
 `_all` presents the union of the tools and prompts of every **opted-in**
 provider as one MCP server. It is not a proxy and not automatic.
@@ -318,7 +323,7 @@ resources, connect to that provider's own slot.
 It emits `notifications/tools/list_changed` and
 `notifications/prompts/list_changed` when a provider joins, leaves or changes
 its catalog, so a subscribing client sees a provider that arrives mid-session
-without reconnecting. That is what makes `_all` the correct stdio-bridge target.
+without reconnecting.
 
 Registration snippets must **install the MCP message handler before announcing
 the slot**. The broker sends `initialize` the moment it accepts an aggregate
@@ -828,16 +833,15 @@ ones), so a page opened ten minutes into the session appears in the host's tool
 list live, with no reconnect. Only calls fail until then.
 
 Up to broker 1.13 a slot without a provider refused `initialize`, and the
-bridge had to be pinned to `_all`. That still works: `_all` is frozen, tools and
-prompts only, and suits one entry that must follow a changing set of providers.
+bridge had to be pinned to `_all`. `_all` is deprecated since 1.16.0: the
+broker warns at start when the bridge targets it, and 2.0 disables it by default.
 
 `_broker` is the fallback if you want introspection only. It is also always up,
 but it will never show anything except the broker's own five tools.
 
-Providers still have to **opt in** to `_all` (see
-[Reserved slots](#reserved-slots-_broker-and-_all)). If the host shows only
-`_broker-*` tools, nothing opted in; call `_broker-broker_diagnose` and it will
-say so.
+If the host's list stays empty, the provider has not attached yet: call
+`broker_diagnose` on `_broker` (`http://localhost:3000/_broker/mcp`), or
+`provider_status({ name })` for the slot.
 
 ### One broker per port
 
@@ -845,11 +849,11 @@ Do not add a second host entry that spawns another broker. The second process
 cannot bind the port and dies; the host reports `Connection closed` with no
 cause, and the real `EADDRINUSE` diagnosis is only in the host's
 `mcp-server-<name>.log`. If you want two logical servers visible to the host,
-publish both into the one broker and let `_all` union them.
+publish both into the one broker and add one Streamable HTTP entry per slot.
 
 ### The bridge is anonymous
 
-The stdio bridge forwards frames to `_all` with **no principal attached**. While
+The stdio bridge forwards frames to its slot with **no principal attached**. While
 no authorization is configured that is invisible. The moment you enable
 per-provider scopes, or any policy that denies an anonymous subject, the host's
 tool list silently empties: `tools/list` still succeeds and returns
@@ -871,8 +875,8 @@ covers the failures the broker cannot see from the inside.
 | WebSocket closes `1008 already connected` after a reload | a stale socket still holds the slot | release on `pagehide`; the heartbeat frees a genuinely dead one within one interval |
 | Host reports `Connection closed` with no cause | a second broker could not bind the port | one broker per port; `EADDRINUSE` is in `mcp-server-<name>.log` |
 | `403 invalid_origin` from a page this broker serves | a static mount does not exempt the origin it serves | list that exact origin, scheme and port included |
-| `Provider "<slot>" not connected` at host start | ordering: the host starts before any provider exists | point `MCP_BROKER_STDIO_PROVIDER` at `_all` |
-| `_all` shows only `_broker-*` tools | nothing opted into the aggregate | see [Reserved slots](#reserved-slots-_broker-and-_all); verify with `tools/list` on `_all` |
+| `Provider "<slot>" not connected` at host start | broker 1.13 or earlier: a slot without a provider refused `initialize` | upgrade; the slot now answers `initialize` and announces the tools later |
+| `_all` shows only `_broker-*` tools | nothing opted into the aggregate | connect to the provider's own slot: `_all` is deprecated |
 | Host's tool list empties after enabling authorization | the stdio bridge is anonymous | grant the anonymous subject, or stop bridging in authorized deployments |
 | Browser provider gets a bare `error` event | provider auth is on; a browser cannot send the header | run without a provider secret, or authenticate in a proxy |
 | `-32601 Method not found` on `_all` | `_all` covers tools and prompts only | use the provider's own slot for resources |

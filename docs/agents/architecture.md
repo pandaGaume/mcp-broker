@@ -6,7 +6,7 @@ If you can reach a **running** broker, ask it instead: the reserved `_broker` sl
 
 ## In one sentence
 
-mcp-broker is one MCP endpoint for agents and their harnesses: each MCP server occupies a named **slot**, servers reach their slot from the inside as **providers**, and any standard MCP client, usually an agent, reaches a slot from the outside, alone at `/<slot>/mcp` or aggregated with every other opted-in provider at `/_all/mcp`, with identity, authorization and audit decided by the broker.
+mcp-broker is one MCP endpoint for agents and their harnesses: each MCP server occupies a named **slot**, servers reach their slot from the inside as **providers**, and any standard MCP client, usually an agent, reaches a slot from the outside at `/<slot>/mcp`, with identity, authorization and audit decided by the broker.
 
 What sits in a slot, most often: a web page publishing the tools only it can run, or its WebMCP tools; a service or a stdio tool; a chat room where agents, each in its own harness, talk to each other; a device or a simulation. The device side is one demonstration of range, not the main use.
 
@@ -23,7 +23,7 @@ What sits in a slot, most often: a web page publishing the tools only it can run
  | 5  EDGE SECURITY     OAuth 2.1 resource server, provider identities        |
  | 6  AUTHORITY         hierarchical policy, declarations, authorize, limits, |
  |                      budgets, audited decisions and results                |
- | 4  RESERVED SLOTS    _broker (introspection)   _all (aggregate)            |
+ | 4  RESERVED SLOTS    _broker (introspection)   _all (deprecated)           |
  | 2  SLOTS / ROUTING   lazy slots, broker-owned request ids, subscriptions   |
  | 7  TELEMETRY         traceparent on every request, broker/telemetry, OTLP  |
  | 8  DISCOVERY         mDNS/DNS-SD (opt-in), RFC 9728 metadata, self-docs    |
@@ -50,7 +50,7 @@ The broker is one Node process. The whole tunnel is JSON-RPC 2.0; the broker tra
 | **upstream** | A provider the broker starts or dials itself: `stdioUpstreams[]`, `mcpServers[]`, `mcpbBundles[]` |
 | **loopback** provider | An MCP server in the broker's own process, `tunnel.registerLoopbackProvider()`, no socket |
 | `_broker` | Reserved slot: the broker's own introspection MCP server. Routes to nothing |
-| `_all` | Reserved slot: union of the tools and prompts of opted-in providers, names prefixed `<slot>-` |
+| `_all` | Reserved slot, **deprecated (1.16.0)**: union of the tools and prompts of opted-in providers, names prefixed `<slot>-`. Use each provider's own slot |
 | **declaration** | What a provider tells the broker about the resources it governs (`broker/authorization/declare`). Describes; grants nothing |
 | **caller reference** | `params._meta["io.cyanmycelium/caller"]`, attached by the broker to each request for a declaring provider, so the provider can ask `broker/authorize` about the real caller |
 | **caller disclosure** | The same key carrying `subject.ids`, for a provider identity an operator rule names, on the slots it names; every disclosure audited (planned for 1.16.0) |
@@ -72,7 +72,7 @@ How an MCP server gets into a slot.
 
 **The rule:** a provider's transport and its URL path are one decision. `DirectTransport` pairs with `/provider/<slot>`, `MultiplexTransport` with `/providers`. `/providers/<slot>` is neither: it is accepted as an MCP *client* of a slot literally named `providers/<slot>`. Since 1.3.0 the broker detects both mismatches on the first frame and closes with `1008`; older brokers stay silent.
 
-**Joining `_all` is opt-in:** a WebSocket provider sends `{"jsonrpc":"2.0","method":"notifications/register","params":{"aggregate":true}}` first (the `aggregate` transport option does it); a `stdioUpstreams[]` entry needs `"aggregate": true`; `mcpServers[]` and `mcpbBundles[]` join by default.
+**Joining `_all` is opt-in** (deprecated with `_all`; leave it out in new code): a WebSocket provider sends `{"jsonrpc":"2.0","method":"notifications/register","params":{"aggregate":true}}` first (the `aggregate` transport option does it); a `stdioUpstreams[]` entry needs `"aggregate": true`; `mcpServers[]` and `mcpbBundles[]` join by default.
 
 Specified in: [protocol.md](../protocol.md), [endpoints.md](../endpoints.md#provider-side-incoming). Router: [ws.tunnel.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/ws/ws.tunnel.ts). Wire envelope: [envelope.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/provider/src/protocol/envelope.ts).
 
@@ -94,7 +94,7 @@ Specified in: [architecture.md](../architecture.md#per-provider-state), [protoco
 | Streamable HTTP | `POST`, `GET`, `DELETE` `/<slot>/mcp` |
 | Legacy SSE | `GET /<slot>/sse`, `POST /<slot>/messages?sessionId=` |
 | Raw WebSocket | `ws[s]://<host>/<slot>` |
-| stdio bridge | `MCP_BROKER_STDIO_PROVIDER=<slot>`; always `_all` for an MCP host |
+| stdio bridge | `MCP_BROKER_STDIO_PROVIDER=<slot>`: the provider's own slot, which answers `initialize` before the provider connects (1.14.0). Not `_all`: deprecated |
 
 - A request carrying an `Origin` header is refused (`403 invalid_origin`) unless that exact origin is in `allowedOrigins`. A page served by the broker's own static mount is **not** exempt. A request with no `Origin` (Node, Inspector, SDKs) always passes. WebSocket upgrades are not origin-checked.
 - Streamable HTTP and SSE sessions never expire: a client that leaves without `DELETE /<slot>/mcp` keeps its session and subscriptions.
@@ -105,7 +105,7 @@ Specified in: [endpoints.md](../endpoints.md#client-side-outgoing), guide [conne
 ### 4. Reserved slots
 
 - **`_broker`** serves `broker_info`, `providers_list`, `provider_status`, `broker_guide`, `broker_diagnose` and the matching `broker://` resources. `broker://providers` accepts `resources/subscribe`. It proxies **nothing**.
-- **`_all`** exists from startup and answers `initialize` itself, which makes it the only safe target for a stdio MCP host. Tools and prompts only: every other method, `resources/*` included, is `-32601`. Tool names are `<slot>-<tool>`, capped at 64 characters, hash-suffixed when too long, `-2` on collision: **never rebuild a name, echo the one `tools/list` returned**. Under authorization the catalog is filtered per caller.
+- **`_all`** is **deprecated** (1.16.0; disabled by default in 2.0): connect to each provider's own slot, which since 1.14.0 answers `initialize` before its provider connects. While it lasts, `_all` is tools and prompts only: every other method, `resources/*` included, is `-32601`. Tool names are `<slot>-<tool>`, capped at 64 characters, hash-suffixed when too long, `-2` on collision: **never rebuild a name, echo the one `tools/list` returned**. Under authorization the catalog is filtered per caller.
 
 Specified in: [architecture.md](../architecture.md#the-reserved-_broker-slot-self-introspection). Source: [broker.server.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/broker/broker.server.ts), [aggregate.server.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/broker/aggregate/aggregate.server.ts), [broker.guides.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/broker/broker.guides.ts), [broker.diagnostics.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/broker/broker.diagnostics.ts).
 
@@ -143,7 +143,7 @@ Specified in: [telemetry.md](../telemetry.md). Source: [telemetry/](https://gith
 
 ### 8. Discovery
 
-- **Self-documentation:** `_broker` (`broker_guide`, `broker_diagnose`), and through `_all`.
+- **Self-documentation:** `_broker` (`broker_guide`, `broker_diagnose`).
 - **LAN:** opt-in mDNS/DNS-SD announcement of `_mcp-broker._tcp.local` on named interfaces (`mdns` in the config). It advertises no credentials, no provider inventory and no version, and grants no trust.
 - **Authorization metadata:** RFC 9728 documents per slot when the resource server is on.
 - **Web:** this site, its [llms.txt](../llms.txt), and the npm package `@cyanmycelium/mcp-broker`.
@@ -174,14 +174,14 @@ Specified in: [c/README.md](../../c/README.md), [c/libmcpb/README.md](../../c/li
 The page builds an `McpServer` with `DirectTransport("ws://<host>/provider/my-slot", { aggregate: true })`, starts it, and closes the transport on `pagehide`. `start()` resolving means the socket opened, not that the slot was accepted: a refusal arrives later as a `1008` close. The page needs a bundler, and cannot authenticate as a provider. Runnable: [samples/browser-provider](../../samples/browser-provider/README.md).
 
 **An agent calls it.**
-The agent's MCP client points at `http://<host>/my-slot/mcp`, or at `http://<host>/_all/mcp` and calls `my-slot-<tool>` exactly as `tools/list` spelled it. A stdio host uses the broker with `MCP_BROKER_STDIO_PROVIDER=_all`. Runnable: [samples/host-config](../../samples/host-config/README.md).
+The agent's MCP client points at `http://<host>/my-slot/mcp`, one host entry per slot. A stdio host uses the broker with `MCP_BROKER_STDIO_PROVIDER=my-slot`. Runnable: [samples/host-config](../../samples/host-config/README.md).
 
 **A governed write.**
 A declaring provider receives `tools/call` with a caller reference, asks `broker/authorize` with that reference, applies `obligations.constraints` when the effect is `allow-with-constraints`, acts, then reports the outcome with `broker/audit/result`. Tests: `startTestBroker()` from `@cyanmycelium/mcp-broker/testing` ([testing.md](../../node/packages/broker/docs/testing.md)).
 
 ## What the broker is not
 
-- `_all` is not a proxy, not automatic, and carries no resources.
+- `_all` is deprecated, not a proxy, not automatic, and carries no resources.
 - `_broker` routes to nothing.
 - A slot is not declared; an unknown name is an empty slot.
 - `start()` resolving is not a connection guarantee, on either side.
