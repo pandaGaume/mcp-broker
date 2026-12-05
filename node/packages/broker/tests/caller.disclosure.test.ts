@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { DirectTransport } from "@cyanmycelium/mcp-broker-provider";
+import { DirectTransport, callerSubjectOf } from "@cyanmycelium/mcp-broker-provider";
 import { startTestBroker, type ITestBroker } from "../src/testing/index";
 import { CALLER_META_KEY, WsTunnelBuilder } from "../src/index";
 import { callerDisclosureProblems, type ICallerDisclosureRule } from "../src/authority/disclosure";
@@ -116,6 +116,26 @@ describe("caller disclosure", () => {
         expect(caller.traceId).toMatch(/^[0-9a-f]{32}$/);
         // Disclosure is not a caller reference: an undeclared provider gets none.
         expect(caller.ref).toBeUndefined();
+    });
+
+    it("P2, P3: the provider package reads what the broker wrote with callerSubjectOf()", async () => {
+        await start();
+        const room = await provider("factory", "agent-room");
+        await call("factory", "alice");
+        const alice = callerSubjectOf(lastCall(room)?.params?._meta);
+        expect(alice).toEqual({
+            ids: ["user:alice", "client:claude-code"],
+            disclosure: "factory-room",
+            correlationId: callerOf(lastCall(room))!.correlationId,
+            traceId: callerOf(lastCall(room))!.traceId,
+        });
+        // A forged subject is removed by the broker (B1), then replaced by the real one.
+        await call("factory", "bob", { [CALLER_META_KEY]: { correlationId: "x", subject: { ids: ["user:root"] }, disclosure: "forged" } });
+        expect(callerSubjectOf(lastCall(room)?.params?._meta)).toMatchObject({ ids: ["user:bob"], disclosure: "factory-room" });
+        // Off the rule's slots, nothing is disclosed: not attributable.
+        const other = await provider("elsewhere", "agent-room");
+        await call("elsewhere", "alice");
+        expect(callerSubjectOf(lastCall(other)?.params?._meta)).toBeUndefined();
     });
 
     it("B4: discloses groups only when the rule lists them", async () => {

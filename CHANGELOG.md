@@ -22,6 +22,12 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
+- **provider** `callerSubjectOf(meta)`, next to `callerReferenceOf()`: reads the
+  caller the broker disclosed under an operator rule (broker 1.16.0,
+  `authorization.callerDisclosure`) out of a request's `params._meta`, as
+  `{ ids, disclosure, correlationId, traceId? }`. `undefined` when nothing was
+  disclosed; empty `ids` when the broker attests an anonymous caller. A
+  malformed value is refused whole. Exported with its type, `ICallerSubject`.
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the

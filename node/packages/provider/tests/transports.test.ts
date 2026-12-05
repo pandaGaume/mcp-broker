@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CALLER_META_KEY, DirectTransport, MultiplexTransport, callerReferenceOf, childTraceparent, parseTraceparent, traceparentOf, withTraceparent } from "../src/index";
+import {
+    CALLER_META_KEY,
+    DirectTransport,
+    MultiplexTransport,
+    callerReferenceOf,
+    callerSubjectOf,
+    childTraceparent,
+    parseTraceparent,
+    traceparentOf,
+    withTraceparent,
+} from "../src/index";
 import { decodeEnvelope, encodeEnvelopeMessage, encodeErrorEnvelope, TUNNEL_REGISTER_METHOD, TunnelErrorCodes } from "../src/protocol/index";
 import { PENDING_FRAME_LIMIT } from "../src/transport.support";
 
@@ -684,6 +694,36 @@ describe("transport.broker", () => {
         });
         expect(callerReferenceOf({})).toBeUndefined();
         expect(callerReferenceOf(undefined)).toBeUndefined();
+    });
+
+    it("reads the disclosed caller out of a request's _meta, and nothing when none was disclosed", () => {
+        const traceId = "0123456789abcdef0123456789abcdef";
+        const disclosed = { ref: "cr_x", correlationId: "c", traceId, subject: { ids: ["user:alice", "client:claude-code"] }, disclosure: "factory-room" };
+        const subject = callerSubjectOf({ [CALLER_META_KEY]: disclosed });
+        expect(subject).toEqual({ ids: ["user:alice", "client:claude-code"], disclosure: "factory-room", correlationId: "c", traceId });
+        expect(Object.isFrozen(subject!.ids)).toBe(true);
+        // Empty ids: the broker attests an anonymous caller, which is still a disclosure.
+        expect(callerSubjectOf({ [CALLER_META_KEY]: { correlationId: "c", traceId, subject: { ids: [] }, disclosure: "r" } })).toEqual({
+            ids: [],
+            disclosure: "r",
+            correlationId: "c",
+            traceId,
+        });
+        // No subject: not attributable. A caller reference alone is not a disclosure.
+        expect(callerSubjectOf({ [CALLER_META_KEY]: { ref: "cr_x", correlationId: "c", traceId } })).toBeUndefined();
+        expect(callerSubjectOf({})).toBeUndefined();
+        expect(callerSubjectOf(undefined)).toBeUndefined();
+        // Malformed: refused whole rather than half read.
+        for (const caller of [
+            { correlationId: "c", subject: { ids: ["user:alice"] } },
+            { correlationId: "c", subject: { ids: "user:alice" }, disclosure: "r" },
+            { correlationId: "c", subject: { ids: ["user:alice", 7] }, disclosure: "r" },
+            { subject: { ids: ["user:alice"] }, disclosure: "r" },
+            { correlationId: "c", subject: null, disclosure: "r" },
+        ]) {
+            expect(callerSubjectOf({ [CALLER_META_KEY]: caller })).toBeUndefined();
+        }
+        expect(callerSubjectOf({ [CALLER_META_KEY]: "user:alice" })).toBeUndefined();
     });
 
     it("emits a validated broker telemetry notification", () => {

@@ -159,6 +159,42 @@ transport.broker.reportResult({ decisionId: decisions[0].decisionId, result: "su
   `brokerRequestTimeoutMs` only to talk to an older one, which drops methods it
   does not know.
 
+## Who is calling (broker 1.16.0)
+
+When the operator grants it, with a rule in the security file's
+`authorization.callerDisclosure` naming this provider's identity and slot, the
+broker tells the provider who calls, and audits each time it does
+([caller disclosure](../../../docs/caller-disclosure.md)).
+`callerSubjectOf()` reads it:
+
+```ts
+import { DirectTransport, callerSubjectOf } from "@cyanmycelium/mcp-broker-provider";
+
+const transport = new DirectTransport("ws://broker:3000/provider/factory", { secret });
+
+// In a tool handler (mcp-core 1.4.0 hands the adapter the request's _meta):
+const caller = callerSubjectOf(request?.meta);
+// { ids: ["user:alice", "client:claude-code"], disclosure: "factory-room", correlationId, traceId }
+const author = caller?.ids.find((id) => id.startsWith("user:") || id.startsWith("service:"));
+if (!caller || !author) throw new Error("The broker does not tell me who you are.");
+journal.write({ author, act, correlationId: caller.correlationId, traceId: caller.traceId });
+```
+
+- `undefined` means nothing was disclosed (no rule covers this identity on
+  this slot, the request is the broker's own, or the broker is older than
+  1.16.0): not attributable. Empty `ids` means the broker attests an anonymous
+  caller. Refuse an act that needs an author in both cases; never treat either
+  as a system call.
+- Record `correlationId` and `traceId` with every act you attribute: they join
+  your record to the broker's decision and disclosure audits.
+- Trust it only on the connection from the broker, which removes the key from
+  every client frame. A provider clients can reach directly would believe what
+  they wrote.
+- It informs, it grants nothing: a decision on a governed domain still goes
+  through `transport.broker.authorize()`.
+- The provider needs its own identity on the broker, so a secret: Node 22 and
+  later, not a browser.
+
 ## Distributed traces (broker 1.5.0)
 
 Every addressed request arriving from broker 1.5 carries W3C Trace Context in

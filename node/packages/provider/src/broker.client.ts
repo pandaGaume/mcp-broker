@@ -142,6 +142,49 @@ export function callerReferenceOf(meta: Readonly<Record<string, unknown>> | unde
 }
 
 /**
+ * Who is calling, as the broker disclosed it under an operator rule
+ * (`authorization.callerDisclosure`, broker 1.16.0), with the keys that join
+ * the provider's own record to the broker's audit.
+ */
+export interface ICallerSubject {
+    /**
+     * The caller's subject ids, such as `user:alice` or `client:claude-code`,
+     * of the kinds the rule lists. Empty: the broker attests the caller is not
+     * identified (anonymous). Never treat that as a system call.
+     */
+    readonly ids: readonly string[];
+    /** The id of the operator rule that allowed the disclosure. */
+    readonly disclosure: string;
+    /** Joins this request to the broker's decision and disclosure audits. Record it with the act. */
+    readonly correlationId: string;
+    /** W3C trace id carried by the MCP request. Record it with the act. */
+    readonly traceId?: string;
+}
+
+/**
+ * Reads the disclosed caller out of a request's `params._meta`, or
+ * `undefined` when nothing was disclosed: no rule covers this provider
+ * identity on this slot, the broker sent the request on its own behalf, or
+ * the broker is older than 1.16.0. `undefined` means "not attributable";
+ * a result with empty `ids` means "anonymous". Refuse an act that needs an
+ * author in both cases.
+ *
+ * Trust the result only on the connection from the broker, which removes the
+ * key from every client frame: a provider reachable directly would believe
+ * what a client wrote. With mcp-core 1.4.0, pass `request?.meta` from the
+ * context an adapter receives.
+ */
+export function callerSubjectOf(meta: Readonly<Record<string, unknown>> | undefined): ICallerSubject | undefined {
+    const value = meta?.[CALLER_META_KEY];
+    if (typeof value !== "object" || value === null) return undefined;
+    const { subject, disclosure, correlationId, traceId } = value as { subject?: unknown; disclosure?: unknown; correlationId?: unknown; traceId?: unknown };
+    if (typeof subject !== "object" || subject === null || typeof disclosure !== "string" || typeof correlationId !== "string") return undefined;
+    const { ids } = subject as { ids?: unknown };
+    if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === "string")) return undefined;
+    return { ids: Object.freeze([...ids]), disclosure, correlationId, ...(typeof traceId === "string" ? { traceId } : {}) };
+}
+
+/**
  * Engineering limits of one resource. They hold for every caller, and the
  * broker returns them with each allow on that resource as
  * `obligations.constraints`, for the provider to apply.

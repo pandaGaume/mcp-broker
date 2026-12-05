@@ -128,7 +128,7 @@ Both ids must be in `providers`. Closed from startup, as in production.
 callerDisclosure: [{ id: "factory-room", provider: "agent-room", slots: ["factory"] }],
 ```
 
-The provider identity must be in `providers`. Each request a caller sends to `factory` then reaches `agent-room` with `params._meta["io.cyanmycelium/caller"].subject.ids`: `user:<name>`, plus the `client` and `service` ids the caller declares (groups only when `subjects` lists `"group"`). See [caller disclosure](../../../../docs/caller-disclosure.md).
+The provider identity must be in `providers`. Each request a caller sends to `factory` then reaches `agent-room` with `params._meta["io.cyanmycelium/caller"].subject.ids`: `user:<name>`, plus the `client` and `service` ids the caller declares (groups only when `subjects` lists `"group"`); the provider reads them with `callerSubjectOf(params._meta)` from `@cyanmycelium/mcp-broker-provider`. See [caller disclosure](../../../../docs/caller-disclosure.md).
 
 ## What you get back
 

@@ -166,13 +166,16 @@ An in-process client (`tunnel.openInternalClient(slot)`) is a caller like any ot
 
 ## Reading it in a provider
 
-Until the helper ships (`callerSubjectOf(request)` in `@cyanmycelium/mcp-broker-provider`, next to `callerReferenceOf()`), a provider reads the key itself:
+`callerSubjectOf()` in `@cyanmycelium/mcp-broker-provider`, next to `callerReferenceOf()`, reads the key. It returns `undefined` when nothing was disclosed, and refuses a malformed value whole:
 
 ```ts
-const caller = request?.meta?.["io.cyanmycelium/caller"] as
-    | { correlationId: string; traceId: string; subject?: { ids: string[] }; disclosure?: string }
-    | undefined;
-const author = caller?.subject?.ids.find((id) => id.startsWith("user:") || id.startsWith("service:"));
-if (!author) return refuse("The broker does not tell me who you are.");   // P3
-journal.write({ author, act, correlationId: caller!.correlationId, traceId: caller!.traceId }); // P2
+import { callerSubjectOf } from "@cyanmycelium/mcp-broker-provider";
+
+// In a tool handler (mcp-core 1.4.0 hands the adapter the request's _meta):
+const caller = callerSubjectOf(request?.meta);
+const author = caller?.ids.find((id) => id.startsWith("user:") || id.startsWith("service:"));
+if (!caller || !author) return refuse("The broker does not tell me who you are."); // P3
+journal.write({ author, act, correlationId: caller.correlationId, traceId: caller.traceId, disclosure: caller.disclosure }); // P2
 ```
+
+A provider in another language, or on an older provider package, reads `params._meta["io.cyanmycelium/caller"]` itself, as the wire contract above describes.
