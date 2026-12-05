@@ -239,6 +239,7 @@ Released in broker 1.16.0 (1.15.0 and earlier ignore the key). The contract and 
 - An operator rule in the security file, `authorization.callerDisclosure: [{ id, provider | upstream, slots?, subjects? }]`, names **a provider identity and its slots**. A provider never grants it to itself.
 - On a covered request the caller meta gains `subject: { ids }` (subject kinds `user`, `service`, `client` by default; `group` only when listed) and `disclosure: <rule id>`. Empty `ids`: the caller is not identified. No `subject`: nothing disclosed.
 - Every disclosure is audited (`phase: "disclosure"`), whatever `logAllowed` says.
+- A TypeScript provider reads it with `callerSubjectOf(request?.meta)` from `@cyanmycelium/mcp-broker-provider`: `{ ids, disclosure, correlationId, traceId? }`, or `undefined` when nothing was disclosed.
 - A provider records `subject.ids` with `correlationId` and `traceId`, trusts the key only on its broker connection, and never grants more than the broker decided.
 
 ### Engineering limits by resource pattern (1.7.0)

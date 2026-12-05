@@ -53,7 +53,7 @@ The broker is one Node process. The whole tunnel is JSON-RPC 2.0; the broker tra
 | `_all` | Reserved slot, **deprecated (1.16.0)**: union of the tools and prompts of opted-in providers, names prefixed `<slot>-`. Use each provider's own slot |
 | **declaration** | What a provider tells the broker about the resources it governs (`broker/authorization/declare`). Describes; grants nothing |
 | **caller reference** | `params._meta["io.cyanmycelium/caller"]`, attached by the broker to each request for a declaring provider, so the provider can ask `broker/authorize` about the real caller |
-| **caller disclosure** | The same key carrying `subject.ids`, for a provider identity an operator rule names, on the slots it names; every disclosure audited (planned for 1.16.0) |
+| **caller disclosure** | The same key carrying `subject.ids`, for a provider identity an operator rule names, on the slots it names; every disclosure audited (1.16.0); read with `callerSubjectOf()` |
 
 ## Layer by layer
 
@@ -129,7 +129,7 @@ The broker can be the authorization decision point for providers that govern the
 3. **Decision** (provider asks, `broker/authorize`, about a caller reference or about itself): one audited decision per check. A resource with limits returns `allow-with-constraints`, with `allowed: false` so a provider that ignores obligations refuses rather than oversteps.
 4. **Execution limits and budgets:** concurrency and budget reservations, released on answer or by an operator.
 5. **Result** (provider, `broker/audit/result`): audited next to the decision; unreported results of required capabilities show up in `broker_diagnose`.
-6. **Disclosure** (operator, security file; planned for 1.16.0): a rule names a provider identity and its slots; the broker then adds the caller's subject ids to each request it relays there, and audits each disclosure. It decides nothing: it carries the actor to the provider's own record, so the traceability chain does not stop at the broker.
+6. **Disclosure** (operator, security file; 1.16.0): a rule names a provider identity and its slots; the broker then adds the caller's subject ids to each request it relays there, and audits each disclosure. It decides nothing: it carries the actor to the provider's own record, so the traceability chain does not stop at the broker.
 
 Specified in: [hierarchical-authorization.md](../hierarchical-authorization.md), [caller-disclosure.md](../caller-disclosure.md), [authorization.md](../authorization.md#hierarchical-policies), [execution-limits.md](../../node/packages/broker/docs/execution-limits.md), the "Declared authorization" section of [AGENTS.md](../../AGENTS.md#declared-authorization-150). Source: [authorization/](https://github.com/pandaGaume/mcp-broker/tree/main/node/packages/broker/src/authorization), [authority/](https://github.com/pandaGaume/mcp-broker/tree/main/node/packages/broker/src/authority), [limits/controller.ts](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/src/limits/controller.ts).
 
