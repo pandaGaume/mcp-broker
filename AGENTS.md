@@ -134,7 +134,7 @@ No second process and no start-order problem: the host talks to the slot when it
 import { DirectTransport } from "@cyanmycelium/mcp-broker-provider";
 import { McpServerBuilder } from "@cyanmycelium/mcp-core";
 
-const transport = new DirectTransport("ws://localhost:3000/provider/my-slot", { aggregate: true });
+const transport = new DirectTransport("ws://localhost:3000/provider/my-slot");
 const server = new McpServerBuilder().withName("my-slot").withTransport(transport).register(/* behaviors */).build();
 
 await server.start();
@@ -145,7 +145,7 @@ addEventListener("pagehide", () => transport.close());
 ```
 
 - `server.start()` resolving means **the socket reported itself open**. It is not a connection guarantee and not proof the broker accepted the slot: a refusal arrives afterwards as a `1008` close whose reason says which refusal it was. Do not log "connected" there.
-- `{ aggregate: true }` puts the slot in `_all`, which is deprecated (1.16.0): leave it out in new code. Clients reach the slot at `/<slot>/mcp`.
+- Clients reach the slot at `/<slot>/mcp`. The `{ aggregate: true }` option puts the slot in `_all`, which is deprecated (1.16.0): leave it out in new code.
 - A bundler is required. Both packages ship ESM under `dist/`, no `browser` field, no UMD.
 - **Provider authentication cannot work from a browser.** The secret is read from `X-Provider-Token` or `Authorization: Bearer`, and the browser `WebSocket` constructor cannot set headers. If the broker has a provider secret, every browser provider is refused with HTTP 401 that reaches your page as a bare `error` event. Run without a provider secret, or terminate provider auth in a reverse proxy.
 - On Node 20 assign `globalThis.WebSocket` before connecting; Node 22+ has one.
@@ -161,7 +161,7 @@ const tunnel = new WsTunnelBuilder()
     .withHost("127.0.0.1")
     .withAllowedOrigins(["http://localhost:5173"])   // browsers are refused until listed
     .withStaticMount("/", "/abs/path/to/www")
-    .withStdioUpstream({ name: "fs", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/data"], aggregate: true })
+    .withStdioUpstream({ name: "fs", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/data"] })
     .build();
 
 await tunnel.start();   // rejects on EADDRINUSE with a message naming the port and the fix
@@ -319,7 +319,7 @@ Start with **[`samples/`](samples/)**. Every sample starts what it needs, proves
 | [`samples/embedded/`](samples/embedded/) | `WsTunnelBuilder` in-process, with a loopback provider and no socket |
 | [`python/examples/`](python/examples/) | Python tools through the native C99 transport; `node python/examples/complete.mjs` starts the broker, provider and clients, verifies direct and `_all` calls, then stops them |
 | [`dotnet/samples/EchoProvider/`](dotnet/samples/EchoProvider/) | C# MCP echo server using the .NET provider transport; [`dotnet/README.md`](dotnet/README.md) covers dedicated and multiplex connections, authentication and verification |
-| `node/packages/broker/.mcp-broker.example/` | a complete config template plus per-key guides in [EN](node/packages/broker/.mcp-broker.example/CONFIGURATION-EN.md) and [FR](node/packages/broker/.mcp-broker.example/CONFIGURATION-FR.md); `config.stdio-bridge.json` is the `stdioProvider: "_all"` pairing |
+| `node/packages/broker/.mcp-broker.example/` | a complete config template plus per-key guides in [EN](node/packages/broker/.mcp-broker.example/CONFIGURATION-EN.md) and [FR](node/packages/broker/.mcp-broker.example/CONFIGURATION-FR.md); `config.stdio-bridge.json` bridges a stdio host to the `fs` upstream's own slot (`stdioProvider: "fs"`) |
 | `node/packages/broker/web/demos/provider-tunnel/` | a browser page hosting an MCP server and tunnelling it to a slot |
 | `node/packages/broker/web/demos/broker-explorer/` | a browser MCP **client** driving `_broker`, `_all` or any slot |
 | `node/packages/broker/web/demos/oauth-lab/` | a full local OAuth 2.1 + policy environment, `npm run demo:oauth` from `node/packages/broker` |
