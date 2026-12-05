@@ -2,7 +2,7 @@
 
 > **Design note, in French. Not the reference.** Records a decision before it is built. Sources: broker 1.15.0 (`main` at `d7ae2fc`), mcp-core 1.6.0, the V2 architecture document r0.8 (D22, §12 sexies and septies).
 
-Statut : proposé le 2026-12-04, à ratifier. Lot 2 construit et non publié (`pandaGaume/agent-room`, 0.1.0) ; lot 1 (broker) à faire.
+Statut : proposé le 2026-12-04, à ratifier. Lot 2 construit et non publié (`pandaGaume/agent-room`, 0.1.0) ; lot 1 (broker, divulgation de l'appelant) livré dans le broker 1.16.0.
 
 ## En une phrase
 

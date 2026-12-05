@@ -4,14 +4,15 @@
  *
  * It does, in order:
  *   1. spawns ENTRY 1 exactly as the host does: the broker, in stdio-bridge
- *      mode, pinned to `_all`;
- *   2. completes `initialize` over stdin/stdout BEFORE any provider exists,
- *      which is the case that fails when the bridge is pinned to a real slot;
- *   3. lists tools, and finds only the broker's own;
- *   4. starts a provider on `scene-editor`, late, the way a browser tab would;
+ *      mode, pinned to the provider's own slot `scene-editor`;
+ *   2. completes `initialize` over stdin/stdout BEFORE that provider exists,
+ *      which a slot does itself since broker 1.14.0;
+ *   3. lists tools, and finds none, which is not an error;
+ *   4. starts the provider on `scene-editor`, late, the way a browser tab would;
  *   5. reads `notifications/tools/list_changed` off the SAME stdio session and
- *      lists again, now finding the provider's tools;
- *   6. reaches ENTRY 2 over HTTP, against the same single process.
+ *      lists again, now finding the provider's tools under their own names;
+ *   6. reaches ENTRY 2, the `_broker` slot, over HTTP, against the same single
+ *      process, and checks that nothing uses the deprecated `_all`.
  *
  * Run it before pasting the config into a host:
  *
@@ -105,11 +106,10 @@ function stdioClient(child) {
          * Waits for a notification that arrives AFTER `since`, which is a count
          * taken from `notifications.length` before the action you are watching.
          *
-         * The `since` mark is not optional bookkeeping: the aggregate emits
-         * `notifications/tools/list_changed` at broker startup, when the
-         * reserved `_broker` slot registers into `_all`. Watching for the method
-         * without a mark matches that startup event and returns instantly,
-         * before the provider you are waiting for has been added at all.
+         * The `since` mark is not optional bookkeeping: a list_changed sent
+         * before the action (at broker startup, for instance) would otherwise
+         * match and return instantly, before the provider you are waiting for
+         * has been added at all.
          */
         waitForNotification(method, since, timeoutMs = 10_000) {
             if (notifications.indexOf(method, since) >= 0) return Promise.resolve(method);
@@ -134,13 +134,14 @@ async function main() {
     // stderr is inherited so the broker's own diagnostics stay visible: in
     // stdio mode it moves every console line there, keeping stdout pure
     // JSON-RPC. stdout is piped, because that is the protocol channel.
-    step(1, `Spawning ENTRY 1: the broker in stdio-bridge mode, pinned to "_all", listening on ${base}`);
+    step(1, `Spawning ENTRY 1: the broker in stdio-bridge mode, pinned to the slot "${SLOT}", listening on ${base}`);
     const child = spawn(process.execPath, [brokerBinPath()], {
         stdio: ["pipe", "pipe", "inherit"],
         env: {
             ...process.env,
             MCP_BROKER_CONFIG: path.join(here, ".mcp-broker", "config.json"),
-            MCP_BROKER_STDIO_PROVIDER: "_all",
+            // The provider's own slot. Not "_all": deprecated since 1.16.0.
+            MCP_BROKER_STDIO_PROVIDER: SLOT,
             MCP_BROKER_PORT: String(port),
         },
     });
@@ -152,7 +153,7 @@ async function main() {
     const host = stdioClient(child);
 
     // ── The ordering problem, in one exchange ───────────────────────────────
-    step(2, "initialize over stdio, BEFORE any provider exists");
+    step(2, `initialize over stdio, BEFORE any provider holds "${SLOT}"`);
     const init = await host.request("initialize", {
         protocolVersion: "2025-06-18",
         capabilities: {},
@@ -160,24 +161,22 @@ async function main() {
     });
     host.notify("notifications/initialized");
     console.log(`    ok: server "${init.serverInfo?.name}", protocol ${init.protocolVersion}`);
-    console.log(`    THIS IS THE WHOLE POINT. Pinned to a real slot instead of "_all", this handshake fails`);
-    console.log(`    with 'Provider "<slot>" not connected' and the host marks the server failed.`);
+    console.log(`    THIS IS THE WHOLE POINT. Since broker 1.14.0 a slot with no provider answers initialize`);
+    console.log(`    itself; up to 1.13 this handshake failed with 'Provider "${SLOT}" not connected'.`);
 
     step(3, "tools/list, still with no provider connected");
     const before = await host.request("tools/list", {});
-    console.log(`    ${before.tools.length} tools: ${before.tools.map((t) => t.name).join(", ")}`);
+    console.log(`    ${before.tools.length} tools: an empty list, not an error. The host stays connected.`);
 
     // ── A provider appears, late ────────────────────────────────────────────
     // Mark the notification stream before doing anything, so the wait below
-    // cannot match the list_changed the aggregate already emitted at startup
-    // when the reserved `_broker` slot joined it.
+    // only matches a list_changed sent after the provider attached.
     const mark = host.notifications.length;
 
     step(4, `Starting a provider on "${SLOT}" now, the way a browser tab would`);
     const provider = await publishProvider({
         brokerUrl: base,
         slot: SLOT,
-        aggregate: true, // without this it never reaches _all, and the host never sees it
         log: (line) => console.log(`    ${line}`),
     });
 
@@ -186,22 +185,24 @@ async function main() {
     console.log("    received. The host refreshes its tool list on this notification.");
 
     const after = await host.request("tools/list", {});
-    const added = after.tools.map((t) => t.name).filter((n) => !before.tools.some((t) => t.name === n));
-    console.log(`    ${after.tools.length} tools now, new: ${added.join(", ")}`);
+    console.log(`    ${after.tools.length} tools now: ${after.tools.map((t) => t.name).join(", ")}`);
+    if (!after.tools.some((t) => t.name === "ping")) throw new Error(`The provider attached but "ping" never reached the bridged slot.`);
 
-    const pingName = after.tools.map((t) => t.name).find((n) => n.endsWith("-ping"));
-    if (!pingName) throw new Error(`The provider joined but its tools never reached _all. Expected a "<slot>-ping" entry.`);
-
-    const called = await host.request("tools/call", { name: pingName, arguments: {} });
-    console.log(`    tools/call ${pingName} -> ${toolText(called)}`);
+    const called = await host.request("tools/call", { name: "ping", arguments: {} });
+    console.log(`    tools/call ping -> ${toolText(called)}`);
+    console.log("    the provider's own tool names: nothing is prefixed on its own slot.");
 
     // ── ENTRY 2, same process, no second spawn ──────────────────────────────
-    step(6, `Reaching ENTRY 2 over HTTP at ${base}/${SLOT}/mcp, against that same process`);
-    const http = await connectMcp(base, SLOT);
-    const direct = await http.listTools();
-    console.log(`    tools/list -> ${direct.tools.map((t) => t.name).join(", ")}`);
-    console.log(`    note the names: unprefixed here, "${pingName}" through _all. Same provider, two entries.`);
-    await http.close();
+    step(6, `Reaching ENTRY 2 over HTTP at ${base}/_broker/mcp, against that same process`);
+    const broker = await connectMcp(base, "_broker");
+    const listed = JSON.parse(toolText(await broker.callTool("providers_list")));
+    const slots = (Array.isArray(listed) ? listed : (listed.providers ?? [])).filter((p) => p.connected).map((p) => p.name);
+    console.log(`    providers_list -> connected slots: ${slots.join(", ")}`);
+    const report = JSON.parse(toolText(await broker.callTool("broker_diagnose")));
+    const problems = (report.problems ?? []).map((p) => p.id);
+    console.log(`    broker_diagnose -> ${problems.length ? problems.join(", ") : "no problem"}`);
+    if (problems.includes("aggregate-deprecated")) throw new Error(`broker_diagnose reports aggregate-deprecated: something still uses "_all".`);
+    await broker.close();
 
     // ── Done ────────────────────────────────────────────────────────────────
     console.log("\nBOTH ENTRIES WORK AGAINST ONE PROCESS.");

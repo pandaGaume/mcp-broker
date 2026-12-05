@@ -1,6 +1,6 @@
 # Caller disclosure and traceability
 
-> **Status: implemented, not yet released.** Ships with broker 1.16.0; brokers up to 1.15.0 tell a provider nothing about its caller except the opaque reference a declaring provider receives. The decision record, in French, is [design/caller-disclosure.md](design/caller-disclosure.md).
+> **Status: released in broker 1.16.0.** brokers up to 1.15.0 tell a provider nothing about its caller except the opaque reference a declaring provider receives. The decision record, in French, is [design/caller-disclosure.md](design/caller-disclosure.md).
 
 The broker knows who calls: it authenticates the client, maps the token to a subject, decides and audits. Caller disclosure lets it tell a provider **who** is calling, only where the operator has decided so, and records every time it does. It exists for one purpose: that an act can be traced from the client's token to the record the provider keeps of it, with no gap in between.
 

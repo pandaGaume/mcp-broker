@@ -15,7 +15,7 @@
         "handlersBeforeConnect": "Assign onMessage (or hand the transport to an MCP server) BEFORE calling connect(). The broker runs initialize against a newly aggregated provider immediately and drops it from _all silently if the handshake times out.",
         "releaseTheSlot": "Call transport.close() when the provider goes away. In a browser that means window.addEventListener('pagehide', ...). Without it a reload is refused by its own predecessor with WebSocket close code 1008.",
         "originCheckAppliesToServedPages": "A page served by the broker's own www mount is still a browser origin. /<slot>/mcp, /<slot>/sse and /<slot>/messages compare the Origin header against allowedOrigins verbatim; with no list configured, no browser origin passes. A request with no Origin header (Node, MCP Inspector, any server-side SDK) always passes.",
-        "stdioBridgeTargetsAll": "MCP_BROKER_STDIO_PROVIDER must name _all, not a real slot. The bridge gates every frame including initialize on the slot being occupied, so a host that starts before the provider fails permanently. _all exists from startup, answers initialize itself, and pushes tools/list_changed as providers join.",
+        "stdioBridgeTargetsTheSlot": "MCP_BROKER_STDIO_PROVIDER names the provider's own slot. Since broker 1.14.0 a slot with no provider answers initialize itself, lists nothing, and pushes tools/list_changed when its provider attaches, so a host that starts first stays connected. Never _all: deprecated since 1.16.0, disabled by default in 2.0.",
         "neverRebuildAggregatedToolNames": "Through _all a tool is named <slot>-<tool>, but the broker caps long names, hashes the overflow and appends -2 to break ties. Read the name from tools/list; never build it by concatenation.",
         "aggregateIsOptIn": "A WebSocket provider or a stdioUpstreams entry joins _all only when it asks (transport option { aggregate: true }, or \"aggregate\": true in the config). mcpServers (remote upstreams) and mcpbBundles join by default and opt out with \"aggregate\": false."
     },
@@ -60,7 +60,7 @@
             "dir": "host-config",
             "run": "cd samples && npm install && node host-config/check.mjs",
             "alsoRun": ["node host-config/check.mjs --port 3210"],
-            "expect": "Six numbered steps ending in 'BOTH ENTRIES WORK AGAINST ONE PROCESS.' Step 2 completes initialize with no provider connected; step 5 shows tools/list_changed arriving when a provider joins late.",
+            "expect": "Six numbered steps ending in 'BOTH ENTRIES WORK AGAINST ONE PROCESS.' Step 2 completes initialize on the bridged slot with no provider connected; step 5 shows tools/list_changed arriving when the provider attaches late; step 6 reads providers_list and a clean broker_diagnose on _broker.",
             "files": [
                 { "path": "host-config/claude_desktop_config.json", "role": "The two-entry pattern, with the reasoning in a _readme array. Copy the mcpServers block." },
                 { "path": "host-config/claude_desktop_config.with-auth.json", "role": "Same with client OAuth and provider authentication, and the difference between them spelled out." },
@@ -68,8 +68,8 @@
                 { "path": "host-config/.mcp-broker/config.auth.json", "role": "Authorization template. NOT runnable: references certs and an authorization server that do not exist here." },
                 { "path": "host-config/check.mjs", "role": "Drives both entries exactly as a host would, over stdio and over HTTP, against one process." }
             ],
-            "teaches": ["stdioBridgeTargetsAll", "neverRebuildAggregatedToolNames", "aggregateIsOptIn"],
-            "keyPoint": "Entry 1 spawns the broker and bridges it over stdio, pinned to _all. Entry 2 is a URL to the listener entry 1 already opened, and must NEVER be a second command entry: that starts a second broker, which either dies with EADDRINUSE or comes up sharing no slots with the first and silently missing every tool.",
+            "teaches": ["stdioBridgeTargetsTheSlot"],
+            "keyPoint": "Entry 1 spawns the broker and bridges it over stdio, pinned to the provider's own slot. Entry 2 is a URL to the listener entry 1 already opened (here _broker; one per slot), and must NEVER be a second command entry: that starts a second broker, which either dies with EADDRINUSE or comes up sharing no slots with the first and silently missing every tool.",
             "verified": true
         },
         {
