@@ -2,7 +2,7 @@
 
 > **Design note, in French. Not the reference.** Records a decision before it is built. Sources: broker 1.15.0 (`main` at `d7ae2fc`), mcp-core 1.6.0, the V2 architecture document r0.8 (D22, §12 sexies and septies).
 
-Statut : proposé le 2026-12-04, à ratifier. Lot 2 construit et non publié (`pandaGaume/agent-room`, 0.1.0) ; lot 1 (broker, divulgation de l'appelant) livré dans le broker 1.16.0.
+Statut : proposé le 2026-12-04, à ratifier. Lot 1 (broker, divulgation de l'appelant) livré dans le broker 1.16.0 ; lot 2 construit (`pandaGaume/agent-room`, 0.1.0), écrit derrière un broker qui divulgue l'appelant depuis le 2026-12-07 (agent-room #1), pas encore publié sur npm.
 
 ## En une phrase
 
@@ -93,7 +93,7 @@ Ce que le salon en retient :
 ```
 
 - Chaque requête relayée vers le salon porte alors `subject: { ids }` (par défaut `user`, `service`, `client` ; jamais les groupes, sauf demande) et `disclosure: "factory-room"` dans `io.cyanmycelium/caller`. Des `ids` vides : l'appelant n'est pas identifié. Pas de `subject` : rien n'est divulgué.
-- Chaque divulgation est auditée par le broker (`phase: "disclosure"`), avec `correlationId` et `traceId`. Le salon doit les garder dans l'enveloppe de chaque message (règle P2), pour qu'un message se relie à l'audit du broker. La 0.1.0 ne le fait pas encore : à ajouter quand le salon lira le sujet divulgué, sous une clé à part (`envelope.trace: { correlationId, traceId, disclosure }`), car `envelope.correlationId` est déjà celui que l'auteur choisit pour relier une demande et ses réponses.
+- Chaque divulgation est auditée par le broker (`phase: "disclosure"`), avec `correlationId` et `traceId`. Le salon les garde dans l'enveloppe de chaque message (règle P2), pour qu'un message se relie à l'audit du broker : sous une clé à part, `envelope.trace: { correlationId, traceId, disclosure }`, car `envelope.correlationId` est déjà celui que l'auteur choisit pour relier une demande et ses réponses. Le salon lit le sujet avec `callerSubjectOf()` du provider 0.6.0 (agent-room #1).
 
 ### 4. L'auteur vient du broker, jamais du message
 
@@ -146,7 +146,7 @@ Le salon n'exécute rien. Les demandes de décision et le pont vers Teams et Wha
 |---|---|---|
 | 0 | ratifier cet ADR | décision de l'autorité |
 | 1 | broker : divulgation de l'appelant, selon [son ADR](caller-disclosure.md) (ses lots 1 et 2) ; release 1.16.0 | les tests de cet ADR |
-| 2 | `@cyanmycelium/agent-room` : dépôt, serveur, journal, outils, Event, commandes `serve` et `wait` ; première publication | construit (0.1.0, non publié) : 34 tests, dont 4 derrière un vrai broker (salon servi et lisible, écriture refusée sans divulgation, clé d'appelant forgée retirée par le broker) |
+| 2 | `@cyanmycelium/agent-room` : dépôt, serveur, journal, outils, Event, commandes `serve` et `wait` ; première publication | construit (0.1.0, non publié) : 38 tests, dont 5 derrière un vrai broker 1.16.0 avec une règle de divulgation (message accepté, auteur vérifié, `envelope.trace` relié à l'audit de divulgation, clé d'appelant forgée retirée, écriture refusée sur un slot sans règle) |
 | 3 | le harness entre dans le salon comme coordinateur | une première mission D22 de bout en bout |
 | 4 | demandes de décision, pont Teams et WhatsApp | ADR propre |
 
