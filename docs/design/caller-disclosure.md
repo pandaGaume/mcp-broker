@@ -2,7 +2,7 @@
 
 > **Design note, in French. Not the reference.** Records a decision before it is built. The reference, rules included, is [caller-disclosure.md](../caller-disclosure.md). Sources: broker 1.15.0 (`main` at `d7ae2fc`): `authority/broker.authority.ts`, `authorization/subject.mapper.ts`, `authorization/audit.ts`, `ws/ws.tunnel.ts`.
 
-Statut : proposé le 2026-12-04, à ratifier. Remplace la décision 3 de l'[ADR du salon d'agents](agent-room.md), qui renvoie ici.
+Statut : proposé le 2026-12-04, à ratifier. Lots 1 à 3 livrés (broker 1.16.0, provider 0.6.0, agent-room #1) ; lot 4 à faire. Remplace la décision 3 de l'[ADR du salon d'agents](agent-room.md), qui renvoie ici.
 
 ## En une phrase
 
@@ -122,7 +122,7 @@ Divulguer dit au provider qui appelle. Déléguer lui permettrait d'agir au nom 
 |---|---|---|
 | 0 | ratifier cet ADR et la note de référence | décision de l'autorité |
 | 1 | broker : règles dans le fichier de sécurité, injection, événement d'audit, `broker_info`, `broker://authority`, `broker_diagnose`, `withCallerDisclosure()`, `startTestBroker`, guides ; release 1.16.0 | tests : identité nommée servie ; autre identité sur le slot refusée et comptée ; slot sans règle sans sujet ; groupes absents par défaut ; requête du broker sans sujet ; clé forgée retirée ; audit écrit même sans `logAllowed` ; règle invalide refusée au démarrage |
-| 2 | `@cyanmycelium/mcp-broker-provider` : `callerSubjectOf(request)`, à côté de `callerReferenceOf()` | test unitaire et un provider réel |
+| 2 | `@cyanmycelium/mcp-broker-provider` : `callerSubjectOf(request?.meta)`, à côté de `callerReferenceOf()` ; release 0.6.0 | test unitaire et un provider réel |
 | 3 | agent-room lit le sujet par l'aide du lot 2 ; son test derrière un vrai broker écrit | message accepté, auteur vérifié, audit de divulgation présent |
 | 4 | .NET, Python et C exposent le sujet divulgué | un test par langage |
 
