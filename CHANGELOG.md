@@ -22,12 +22,6 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
-- **provider** `callerSubjectOf(meta)`, next to `callerReferenceOf()`: reads the
-  caller the broker disclosed under an operator rule (broker 1.16.0,
-  `authorization.callerDisclosure`) out of a request's `params._meta`, as
-  `{ ids, disclosure, correlationId, traceId? }`. `undefined` when nothing was
-  disclosed; empty `ids` when the broker attests an anonymous caller. A
-  malformed value is refused whole. Exported with its type, `ICallerSubject`.
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the
@@ -210,6 +204,21 @@ repository; the changes it needed for this release are listed under
   argument, `IMcpRequestContext` (`requestId`, `method`, `params._meta`
   frozen). This is how a provider reads the broker's caller reference
   (`request?.meta`). Adapters written without it are unchanged.
+
+## [provider 0.6.0] - 2026-12-07
+
+Provider 0.6.0: reading the caller broker 1.16.0 discloses. The broker is
+unchanged at 1.16.0; its development dependency on the provider moves to
+`^0.6.0`, for its tests.
+
+### Added
+
+- **provider** `callerSubjectOf(meta)`, next to `callerReferenceOf()`: reads the
+  caller the broker disclosed under an operator rule (broker 1.16.0,
+  `authorization.callerDisclosure`) out of a request's `params._meta`, as
+  `{ ids, disclosure, correlationId, traceId? }`. `undefined` when nothing was
+  disclosed; empty `ids` when the broker attests an anonymous caller. A
+  malformed value is refused whole. Exported with its type, `ICallerSubject`.
 
 ## [1.16.0] - 2026-12-05
 

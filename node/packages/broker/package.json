@@ -85,7 +85,7 @@
         "ws": "^8.18.0"
     },
     "devDependencies": {
-        "@cyanmycelium/mcp-broker-provider": "^0.5.0",
+        "@cyanmycelium/mcp-broker-provider": "^0.6.0",
         "@types/dns-packet": "^5.6.5",
         "@types/node": "^20.11.0",
         "@types/ws": "^8.5.0",
