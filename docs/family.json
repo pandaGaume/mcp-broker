@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-12-08",
+  "scope": "Curated directory of nine MCP Broker family repositories.",
+  "verification": {
+    "method": "documentation-review",
+    "runtimeTested": false,
+    "statement": "Capabilities and integration modes describe the cited README documentation. They are not runtime compatibility tests, deployment validation, or certification."
+  },
+  "repositories": {
+    "mcp-web": {
+      "url": "https://github.com/pandaGaume/mcp-web",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Provider-neutral web search with a shared result contract for ranked results, sources, citations, usage, and latency.",
+      "capabilities": [
+        "Web search through interchangeable provider adapters",
+        "Structured search results with sources and citations",
+        "Reusable webSearchSlot library"
+      ],
+      "integration": {
+        "status": "documented",
+        "modes": ["stdio-cli", "broker-multiplex-websocket", "library"],
+        "notes": [
+          "The CLI uses stdio by default.",
+          "The --broker option connects to the broker's /providers multiplex endpoint.",
+          "The library can be assembled with an application-supplied transport."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-web/blob/main/README.md"]
+    },
+    "mcp-open-api": {
+      "url": "https://github.com/pandaGaume/mcp-open-api",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Turns an OpenAPI specification into a broker slot after human validation, using a signed manifest.",
+      "capabilities": [
+        "Compile OpenAPI operations into MCP tools",
+        "Review and sign a manifest before publication",
+        "Publish one or several API slots under broker governance"
+      ],
+      "integration": {
+        "status": "documented",
+        "modes": ["broker-direct-websocket", "broker-multiplex-websocket", "broker-plugin", "library"],
+        "notes": [
+          "The library example uses DirectTransport on /provider/<slot>.",
+          "The serve CLI publishes manifests through the /providers multiplex endpoint.",
+          "The @cyanmycelium/mcp-open-api/plugin entry runs through the broker's plugins[] configuration and loopback transport.",
+          "Publication requires a validated, signed manifest; the plugin requires a broker version supporting deployment plugins."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-open-api/blob/main/README.md"]
+    },
+    "mcp-persistence": {
+      "url": "https://github.com/pandaGaume/mcp-persistence",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Stores durable JSON documents, immutable revisions, and streamed binary artifacts, with access decided by the broker.",
+      "capabilities": [
+        "Durable JSON documents and immutable revisions",
+        "Streamed binary artifact upload and download",
+        "SQLite storage, with PostgreSQL and MySQL document storage documented through configured databases"
+      ],
+      "integration": {
+        "status": "documented-development",
+        "modes": ["broker-provider-process", "embedded-development-broker", "library"],
+        "notes": [
+          "The project is in development.",
+          "The provider process connects to MCP_PERSISTENCE_BROKER_URL with a provider secret and authorization declaration.",
+          "The --dev mode embeds a broker for development.",
+          "The README does not specify the provider's WebSocket transport variant.",
+          "The separate HTTP listener transfers binary artifacts; it is not an MCP endpoint.",
+          "The default local store has a single writer, and artifact bytes remain local to the documented artifact store."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-persistence/blob/main/README.md"]
+    },
+    "mcp-vault": {
+      "url": "https://github.com/pandaGaume/mcp-vault",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Shares keys and configuration between slots through an end-to-end sealed vault, with broker-decided access.",
+      "capabilities": [
+        "Store and retrieve secrets and configuration",
+        "Share entries with policy-controlled audiences",
+        "Use an OpenBao KVv2 store with end-to-end sealing"
+      ],
+      "integration": {
+        "status": "documented",
+        "modes": ["broker-direct-websocket", "library"],
+        "notes": [
+          "The README assembles VaultBehavior with DirectTransport on /provider/vault and a broker authorization declaration.",
+          "The documented deployment requires an OpenBao KVv2-compatible store and broker policy for access."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-vault/blob/main/README.md"]
+    },
+    "mcp-cache": {
+      "url": "https://github.com/pandaGaume/mcp-cache",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Caches values by UNS identifier with a time to live and interchangeable memory or Redis stores.",
+      "capabilities": [
+        "Read, scan, write, and delete cached values",
+        "Time-to-live expiry",
+        "Memory and Redis stores",
+        "A common cache.v1 contract and remote CacheSlotStore client"
+      ],
+      "integration": {
+        "status": "documented",
+        "modes": ["broker-direct-websocket", "library"],
+        "notes": [
+          "The README assembles CacheBehavior with DirectTransport on /provider/cache and a broker authorization declaration.",
+          "BrokerAccessGuard checks access per UNS identifier.",
+          "Redis support is a package in this repository, not a separate repository entry."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-cache/blob/main/README.md"]
+    },
+    "mcp-history": {
+      "url": "https://github.com/pandaGaume/mcp-history",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Records and reads time-series values addressed by UNS identifier through a common history.v1 contract.",
+      "capabilities": [
+        "Browse historical series by UNS identifier",
+        "Append values and read raw, processed, or time-specific values",
+        "Memory and SQLite stores",
+        "A remote HistorySlotStore client using the same store contract"
+      ],
+      "integration": {
+        "status": "documented",
+        "modes": ["broker-direct-websocket", "library"],
+        "notes": [
+          "The README assembles HistoryBehavior with DirectTransport on /provider/history and a broker authorization declaration.",
+          "BrokerAccessGuard checks access per UNS identifier.",
+          "SQLite support is documented in its package README; the root README's introductory diagram still describes it as planned.",
+          "Planned storage backends are not counted as available capabilities."
+        ]
+      },
+      "sources": [
+        "https://github.com/pandaGaume/mcp-history/blob/main/README.md",
+        "https://github.com/pandaGaume/mcp-history/blob/main/packages/mcp-history-sqlite/README.md"
+      ]
+    },
+    "mcp-uns": {
+      "url": "https://github.com/pandaGaume/mcp-uns",
+      "visibility": "public",
+      "role": "library",
+      "summary": "Provides common Unified Namespace identifiers and access guards so a resource keeps one identity across live values, history, and cache.",
+      "capabilities": [
+        "Parse and compare UNS identifiers and paths",
+        "Build broker authorization checks from resource identifiers",
+        "Apply broker decisions through a shared BrokerAccessGuard"
+      ],
+      "integration": {
+        "status": "documented-library",
+        "modes": ["library-in-existing-provider"],
+        "notes": [
+          "This is a shared library, not a standalone broker slot.",
+          "An existing provider passes its transport.broker authority to BrokerAccessGuard.",
+          "The library's openGuard helper is intended for a bench without broker policy enforcement."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-uns/blob/main/README.md"]
+    },
+    "mcp-network-discovery": {
+      "url": "https://github.com/pandaGaume/mcp-network-discovery",
+      "visibility": "public",
+      "role": "provider-and-library",
+      "summary": "Discovers and identifies devices and services on authorized local IPv4 networks under operator-defined limits.",
+      "capabilities": [
+        "Inspect local interfaces and the system neighbor cache",
+        "Discover permitted hosts and probe permitted TCP ports",
+        "Resolve DNS names and MAC vendor information",
+        "Inspect mDNS/DNS-SD, SSDP, SNMP, LLDP, and local DHCP information"
+      ],
+      "integration": {
+        "status": "documented",
+        "modes": ["broker-direct-websocket-cli", "library"],
+        "notes": [
+          "The CLI connects outbound with DirectTransport on /provider/network-discovery and does not open a local HTTP server.",
+          "The README also documents runProvider, NetworkDiscovery.call, and createNetworkServer with an application-supplied transport.",
+          "The documented runtime is Node.js 22 or later on Windows or Linux, for IPv4 networks.",
+          "Operator profiles constrain active network operations."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-network-discovery/blob/main/README.md"]
+    },
+    "mcp-modbus": {
+      "url": "https://github.com/pandaGaume/mcp-modbus",
+      "visibility": "private",
+      "role": "host-service",
+      "summary": "A portable C++ Modbus TCP/RTU service exposed through a host MCP provider using libmcpb. Repository access is required.",
+      "capabilities": [
+        "Modbus TCP and RTU service",
+        "Read and batch-read operations",
+        "Device and endpoint tests"
+      ],
+      "integration": {
+        "status": "restricted-documentation",
+        "modes": ["host-provider-libmcpb"],
+        "notes": [
+          "The repository and its README require authorized access.",
+          "The host application exposes the C++ service through its MCP provider using libmcpb."
+        ]
+      },
+      "sources": ["https://github.com/pandaGaume/mcp-modbus/blob/main/README.md"]
+    }
+  }
+}
