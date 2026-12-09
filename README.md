@@ -2,6 +2,7 @@
 [![CI](https://github.com/pandaGaume/mcp-broker/actions/workflows/ci-node.yml/badge.svg)](https://github.com/pandaGaume/mcp-broker/actions/workflows/ci-node.yml)
 [![CI (C)](https://github.com/pandaGaume/mcp-broker/actions/workflows/ci-c.yml/badge.svg)](https://github.com/pandaGaume/mcp-broker/actions/workflows/ci-c.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![pandaGaume/mcp-broker MCP server](https://glama.ai/mcp/servers/pandaGaume/mcp-broker/badges/score.svg)](https://glama.ai/mcp/servers/pandaGaume/mcp-broker)
 
 <p align="center">
   <img src="docs/assets/logo.png" alt="mcp-broker" width="160" />
@@ -218,6 +219,10 @@ Start with **[AGENTS.md](AGENTS.md)** if you want one file that covers the decis
 - [c/README.md](c/README.md), [c/libmcpb/README.md](c/libmcpb/README.md), [c/espressif/README.md](c/espressif/README.md), [c/unreal/README.md](c/unreal/README.md): the device side, the tunnel client in C, the ESP32 component, the Unreal plugin
 - [node/packages/broker/docs/config.md](node/packages/broker/docs/config.md): every config key, default, and env var
 - [CHANGELOG.md](CHANGELOG.md)
+
+## Try it on Glama
+
+[mcp-broker on Glama](https://glama.ai/mcp/servers/pandaGaume/mcp-broker): browse the server's tools, check its quality score, and test it online with [MCP Inspector](https://glama.ai/mcp/inspector) before installing.
 
 ## License
 
