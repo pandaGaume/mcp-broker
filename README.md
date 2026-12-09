@@ -27,6 +27,10 @@ An agent is worth what it can reach. A harness (Claude Code, Claude Desktop, Cod
 - **Governed.** The broker is an OAuth 2.1 resource server and a decision point: an identity per caller and per provider, authorization declared by the provider and decided by the broker, limits and budgets, audited decisions and results, W3C traces end to end.
 - **Self-describing.** `broker_guide` and `broker_diagnose` on `_broker` let an agent wire, configure and debug the broker without a human reading docs for it.
 
+**Proof it runs something real.** [Mission Control](https://www.youtube.com/watch?v=7XiOW5r4Mns), built for the NVIDIA AI Hackathon 2026, lets Nemotron reason about a CO2 scrubber while a broker and device-side controls govern what it may request. With `--board`, the physical demonstrator publishes its own MCP slot. Code and evidence: [co2-scrubber-governed-agent](https://github.com/pandaGaume/co2-scrubber-governed-agent).
+
+The more something thinks, the less it may touch.
+
 ## Connect a harness
 
 ```sh
