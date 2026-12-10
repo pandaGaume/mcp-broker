@@ -60,6 +60,13 @@ const STATIC_CAPABILITIES: Readonly<Record<string, string>> = {
     "events/list": "mcp.events.read",
     "events/poll": "mcp.events.read",
     "events/stream": "mcp.events.read",
+    // Tagged stream notifications carry event data after the opening request.
+    // Recheck the same grant so revocation applies to an existing stream.
+    "notifications/events/active": "mcp.events.read",
+    "notifications/events/event": "mcp.events.read",
+    "notifications/events/heartbeat": "mcp.events.read",
+    "notifications/events/error": "mcp.events.read",
+    "notifications/events/terminated": "mcp.events.read",
     // Changes the provider's log level for every client of the slot.
     "logging/setLevel": "mcp.logging.configure",
     "notifications/resources/list_changed": "mcp.resources.read",
