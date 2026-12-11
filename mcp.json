@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "mcp-broker": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@cyanmycelium/mcp-broker@1.16.0"
+      ],
+      "env": {
+        "MCP_BROKER_PORT": "3000",
+        "MCP_BROKER_HOST": "127.0.0.1",
+        "MCP_BROKER_STDIO_PROVIDER": "_broker"
+      }
+    }
+  }
+}
