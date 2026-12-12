@@ -66,6 +66,7 @@ export type BrokerDiagnosisRuleId =
     | "decision-result-overdue"
     | "telemetry-export-failures"
     | "telemetry-spans-dropped"
+    | "broker-runtime-export-failures"
     | "limits-storage-fault"
     | "limits-reservations-expired"
     | "limits-admission-refused"
@@ -147,6 +148,10 @@ export interface IBrokerDiagnosis {
 
     /** Provider telemetry queue and export counters, when supported. */
     telemetry?: IProviderTelemetryStats;
+    /** Broker execution/response observations, separate from ingestion ACKs. */
+    requestTelemetry?: import("../telemetry/index").IBrokerRequestTelemetryStats;
+    /** Health of the independent process-metrics exporter. */
+    runtimeTelemetry?: import("../telemetry/index").IBrokerRuntimeTelemetryStats;
 
     /** Detected problems, most severe first. Empty means nothing was provable. */
     problems: IBrokerDiagnosisProblem[];
@@ -224,6 +229,8 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
     const security = context.getSecurityInfo?.();
     const bridgeTarget = context.getStdioBridgeTarget?.();
     const telemetry = context.getTelemetryStats?.();
+    const requestTelemetry = context.getBrokerRequestTelemetryStats?.();
+    const runtimeTelemetry = context.getBrokerRuntimeTelemetryStats?.();
 
     const aggregateMembers = aggregate ? new Set(aggregate.providers) : null;
     const slots: IBrokerDiagnosisSlot[] = all.map((info) => ({
@@ -669,12 +676,17 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
             reason: "This broker context does not implement getTelemetryStats(), so dropped provider spans cannot be read.",
         });
     } else if (telemetry.enabled) {
-        if (telemetry.exportErrors > 0 || telemetry.droppedExporter > 0) {
+        if (telemetry.exportErrors > 0 || telemetry.droppedExporter > 0 || (telemetry.rejectedByExporter ?? 0) > 0) {
             problems.push({
                 id: "telemetry-export-failures",
                 severity: "warning",
-                symptom: `Provider telemetry export failed ${telemetry.exportErrors} time(s), dropping ${telemetry.droppedExporter} span(s). Modbus and MCP traffic remain isolated from this failure.`,
-                evidence: { exportErrors: telemetry.exportErrors, droppedExporter: telemetry.droppedExporter, exported: telemetry.exported },
+                symptom: `Telemetry export recorded ${telemetry.exportErrors} failure(s), discarded ${telemetry.droppedExporter} span(s) after export failure and received ${telemetry.rejectedByExporter ?? 0} explicit collector rejection(s). MCP traffic remains isolated from these failures.`,
+                evidence: {
+                    exportErrors: telemetry.exportErrors,
+                    droppedExporter: telemetry.droppedExporter,
+                    rejectedByExporter: telemetry.rejectedByExporter ?? 0,
+                    exported: telemetry.exported,
+                },
                 fix: "Check the configured OTLP/HTTP traces endpoint, its TLS and authentication headers, then verify the collector accepts POST /v1/traces. Failed batches are deliberately not retried.",
             });
         }
@@ -687,6 +699,16 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
                 fix: "Reduce provider trace volume or collector latency, or raise telemetry.queueCapacity and telemetry.batchSize within the broker's memory budget.",
             });
         }
+    }
+
+    if (runtimeTelemetry && (runtimeTelemetry.exportErrors > 0 || runtimeTelemetry.rejectedPoints > 0)) {
+        problems.push({
+            id: "broker-runtime-export-failures",
+            severity: "warning",
+            symptom: `Broker runtime metrics encountered ${runtimeTelemetry.exportErrors} export failure(s) and ${runtimeTelemetry.rejectedPoints} explicitly rejected point(s).`,
+            evidence: { ...runtimeTelemetry },
+            fix: "Check telemetry.runtimeMetrics.endpoint or OTEL_EXPORTER_OTLP_METRICS_ENDPOINT and its authentication. This bounded exporter never blocks MCP traffic and does not retry failed samples.",
+        });
     }
 
     // -- Notes: true, actionable, but not a fault ---------------------------
@@ -738,6 +760,8 @@ export function diagnoseBroker(context: IBrokerContext, slot?: string): IBrokerD
         ...(aggregate ? { aggregate: { enabled: aggregate.enabled, providers: aggregate.providers } } : {}),
         ...(authorityInfo ? { authority: authorityInfo } : {}),
         ...(telemetry ? { telemetry } : {}),
+        ...(requestTelemetry ? { requestTelemetry } : {}),
+        ...(runtimeTelemetry ? { runtimeTelemetry } : {}),
         problems,
         checksSkipped,
         notes,

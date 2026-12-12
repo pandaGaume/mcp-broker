@@ -12,6 +12,7 @@ import type { BrokerMethodOutcome } from "../authority/broker.authority";
 import type { IPolicyAuthorization, ISlotResourceResolver } from "../authorization/index";
 import type { IResourceSubscriptionLimits } from "../subscriptions/resource.subscription.registry";
 import type { IProviderTelemetryOptions } from "../telemetry/index";
+import type { IBrokerRuntimeTelemetryOptions } from "../telemetry/broker.runtime.telemetry";
 
 /**
  * Every type the WebSocket tunnel exchanges or is configured with.
@@ -483,6 +484,8 @@ export interface IWsTunnelOptions {
      * @default undefined, provider telemetry is dropped
      */
     telemetry?: IProviderTelemetryOptions;
+    /** Opt-in process and broker-state OTLP metrics; independent from provider span export. */
+    brokerRuntimeTelemetry?: IBrokerRuntimeTelemetryOptions;
 
     /**
      * Optional static-file mounts served over plain HTTP.

@@ -334,3 +334,9 @@ Reference docs, deepest last: [broker README](node/packages/broker/README.md) â†
 ## Deployment plugins
 
 The CLI supports `plugins[]`: trusted ESM modules supplied by the deployment, not dependencies of the broker. See `node/packages/broker/docs/plugins.md` for API version 1, provider identities, lifecycle and Docker composition. Required plugins roll startup back on failure. Plugins stop before the tunnel. Never add a dependency on a particular slot implementation to the broker package. Build Docker from `node/` with `docker build -f packages/broker/Dockerfile -t mcp-broker .`.
+
+## Git contribution conventions
+
+- Use `features/<name>` or `fix/<name>` for working branches.
+- Use the user's configured Git identity. Do not add GPG/SSH signatures, automated co-author or sign-off trailers, or assistant attribution to commits and pull requests.
+- Preserve the user's own attribution. Do not rewrite unrelated published history to apply these conventions.

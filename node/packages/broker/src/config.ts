@@ -150,6 +150,18 @@ export interface IBrokerConfig {
         batchSize?: number;
         maxAttributes?: number;
         maxEvents?: number;
+        /** Records broker request/response outcomes, separately from provider spans. */
+        brokerRequests?: boolean | import("./telemetry/index").IBrokerRequestTelemetryOptions;
+        /** Full metrics endpoint plus bounded process sampling options. */
+        runtimeMetrics?: {
+            endpoint: string;
+            /** Metrics credentials are independent from trace-export headers. */
+            headers?: Record<string, string>;
+            intervalMs?: number;
+            timeoutMs?: number;
+            serviceName?: string;
+            serviceInstanceId?: string;
+        };
     };
 
     /**

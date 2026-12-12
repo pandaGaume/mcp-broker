@@ -180,7 +180,18 @@ export interface IBrokerAuthorityInfo {
     };
 }
 
+/** A provider-reported result that passed decision, identity and slot validation. */
+export interface IBrokerReportedResult {
+    readonly slot: string;
+    readonly decisionId: string;
+    readonly result: "success" | "failure" | "refused";
+    readonly traceId?: string;
+    readonly correlationId?: string;
+}
+
 export interface IBrokerAuthorityOptions {
+    /** Called once after a validated result is audited. Contains no native payload or subject identities. */
+    readonly onResult?: (result: IBrokerReportedResult) => void;
     readonly resourceLimits?: readonly IResourceLimitRule[];
     readonly protectedSlots?: Readonly<Record<string, IProtectedSlot>>;
     readonly slotResources: ISlotResourceResolver;
@@ -325,8 +336,10 @@ export class BrokerAuthority {
     private readonly _slotOfflineSince = new Map<string, number>();
     private readonly _offlineThresholdMs: number;
     private _declarationCount = 0;
+    private readonly _onResult: IBrokerAuthorityOptions["onResult"];
 
     constructor(options: IBrokerAuthorityOptions) {
+        this._onResult = options.onResult;
         this._resourceLimits = compileResourceLimits(options.resourceLimits);
         this._protectedSlots = Object.freeze({ ...(options.protectedSlots ?? {}) });
         this._slotResources = options.slotResources;
@@ -1022,6 +1035,17 @@ export class BrokerAuthority {
             ...(typeof p.nativeStatus === "string" ? { nativeStatus: p.nativeStatus } : {}),
             ...(typeof p.errorCode === "string" ? { errorCode: p.errorCode } : {}),
         });
+        try {
+            this._onResult?.({
+                slot: origin.slot,
+                decisionId: p.decisionId as string,
+                result: p.result,
+                ...(record.event.traceId ? { traceId: record.event.traceId } : {}),
+                ...(record.event.correlationId ? { correlationId: record.event.correlationId } : {}),
+            });
+        } catch {
+            /* Observability must not change accepted audit results. */
+        }
     }
 
     // -------------------------------------------------------------------------

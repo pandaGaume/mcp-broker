@@ -5,6 +5,7 @@ import { WsTunnel } from "./ws.tunnel";
 import type { AllowedOrigins, IStaticMount, IWsTunnelOptions, ProviderTakeoverMode } from "./ws.interfaces";
 import type { IResourceSubscriptionLimits } from "../subscriptions/resource.subscription.registry";
 import { OtlpHttpTraceExporter, type IOtlpHttpTraceExporterOptions, type IProviderTelemetryOptions } from "../telemetry/index";
+import type { IBrokerRuntimeTelemetryOptions } from "../telemetry/broker.runtime.telemetry";
 import type { IStdioUpstreamConfig } from "../stdio.upstream";
 import type { IRemoteUpstreamConfig } from "../remote.upstream";
 import {
@@ -62,6 +63,7 @@ export class WsTunnelBuilder {
     private _providerRequestTimeoutMs: number | undefined = undefined;
     private _resourceSubscriptions: Partial<IResourceSubscriptionLimits> | undefined = undefined;
     private _telemetry: IProviderTelemetryOptions | undefined = undefined;
+    private _brokerRuntimeTelemetry: IBrokerRuntimeTelemetryOptions | undefined = undefined;
     private _staticMounts: IStaticMount[] = [];
     private _stdioUpstreams: IStdioUpstreamConfig[] = [];
     private _remoteUpstreams: IRemoteUpstreamConfig[] = [];
@@ -260,6 +262,12 @@ export class WsTunnelBuilder {
     /** Consumes provider telemetry notifications through a bounded exporter pipeline. */
     withTelemetry(options: IProviderTelemetryOptions): this {
         this._telemetry = options;
+        return this;
+    }
+
+    /** Enables bounded, non-blocking OTLP/HTTP JSON process and broker-state metrics. */
+    withBrokerRuntimeTelemetry(options: IBrokerRuntimeTelemetryOptions): this {
+        this._brokerRuntimeTelemetry = options;
         return this;
     }
 
@@ -530,6 +538,7 @@ export class WsTunnelBuilder {
             providerRequestTimeoutMs: this._providerRequestTimeoutMs,
             resourceSubscriptions: this._resourceSubscriptions,
             telemetry: this._telemetry,
+            brokerRuntimeTelemetry: this._brokerRuntimeTelemetry,
             staticMounts: this._staticMounts.length > 0 ? [...this._staticMounts] : undefined,
             stdioUpstreams: this._stdioUpstreams.length > 0 ? [...this._stdioUpstreams] : undefined,
             remoteUpstreams: this._remoteUpstreams.length > 0 ? [...this._remoteUpstreams] : undefined,

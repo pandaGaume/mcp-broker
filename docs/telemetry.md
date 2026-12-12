@@ -360,3 +360,91 @@ The broker enforces structural and size limits. The SCADA and Modbus providers
 enforce this semantic data policy because the broker intentionally does not
 understand their protocols.
 
+## Broker self-observability (working tree, opt-in)
+
+The provider pipeline above remains available. The broker can additionally
+observe its own request/response lifecycle and export process metrics without
+installing another SDK. These additions require this broker build; the
+unchanged published 1.16 artifact does not acquire them from configuration.
+
+```json
+{
+    "telemetry": {
+        "otlpHttpEndpoint": "http://127.0.0.1:65002/v1/traces",
+        "brokerRequests": {
+            "serviceName": "mcp-broker",
+            "excludedSlots": ["broker-observability"]
+        },
+        "runtimeMetrics": {
+            "endpoint": "http://127.0.0.1:65002/v1/metrics",
+            "intervalMs": 10000
+        }
+    }
+}
+```
+
+The library equivalents are `withOtlpHttpTelemetry(options, {
+brokerRequests: true })` and `withBrokerRuntimeTelemetry(options)` on
+`WsTunnelBuilder`. Runtime metrics have a separate endpoint and optional
+headers. `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` can select that endpoint.
+`OTEL_EXPORTER_OTLP_HEADERS` is an explicit common header setting;
+`OTEL_EXPORTER_OTLP_METRICS_HEADERS` overrides it for metrics. Trace-only
+`telemetry.headers` are not implicitly copied to the metrics destination.
+
+Broker spans use their own service identity, separately from provider spans.
+They record the observed response, JSON-RPC error and tool `isError` when
+available, plus refusal, cancellation, timeout and disconnect outcomes. They
+do not inspect tool output to invent command or business success. Existing
+incoming `traceparent` propagation is preserved. Broker/provider observations
+can therefore share a trace without pretending the broker rewrote their
+parent-child hierarchy.
+
+An accepted `broker/audit/result` report additionally emits a separate
+`mcp.broker.audit.result` observation, correlated by the actual decision and
+trace IDs when available. It is labelled
+`mcp.broker.report.evidence: "provider-reported"`. It establishes what the
+authenticated provider reported for its decision, not an independently
+verified business effect. Invalid, duplicate or wrong-provider reports do not
+create that observation. No subject IDs, arguments or native payload text are
+copied into this telemetry.
+
+Request spans honor the incoming W3C sampled flag. Validated result reports
+are exported independently of that flag through the same bounded queue:
+their authorization audit evidence is retained separately from trace sampling.
+They carry the known trace ID but no invented parent span or sampling claim.
+
+Long-lived Events/listen streams have separate counters and do not become
+finite latency spans. `_broker` and `opentelemetry` are always excluded from
+request tracing. Add any custom telemetry query slot to `excludedSlots`, so
+observation queries cannot recursively generate more observations.
+
+Runtime metrics cover process RSS, heap, cumulative CPU time, uptime and
+event-loop delay, plus bounded broker-state counters. The sampler has one
+export operation in flight, no retry backlog and an abortable deadline.
+Process and broker counter epochs are distinct. Invalid or missing samples
+are not presented as zero-delay or successful observations. When both request
+and runtime instrumentation are enabled, their default broker identity is
+shared across signals.
+
+`broker_diagnose` exposes `requestTelemetry`, `runtimeTelemetry` and the
+existing `telemetry` snapshot separately. The trace exporter now reads the
+OTLP partial-success acknowledgement: `exported` counts receiver-accepted
+spans, while `rejectedByExporter` counts explicit collector rejections.
+`droppedExporter` counts local discard after an export failure, for which
+remote admission can be unknown. These counters never establish an
+application outcome.
+
+That receipt contract is enforced by the built-in OTLP/HTTP JSON exporter.
+Custom exporters supply their own accepted/rejected counts; for compatibility,
+a legacy exporter returning void is treated as accepting its entire batch.
+Its successful return alone cannot establish receipt by a later remote hop.
+
+An OTLP HTTP 200 acknowledges ingestion and can accompany a partial rejection
+or a span describing a failed operation. JSON-RPC/tool response, a declared
+execution result and subsequent effect verification are separate evidence.
+The `mcp-open-telemetry` receiver accepts both OTLP/JSON and binary Protobuf;
+its current memory backend loses records when its own process restarts.
+Running that receiver outside the broker preserves its lifecycle, but MCP
+queries routed through a failed broker are still unavailable. Independent
+operator reachability and freshness checks remain necessary.
+

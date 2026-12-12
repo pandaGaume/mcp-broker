@@ -22,6 +22,12 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
+- **broker** Opt-in broker request telemetry and bounded process metrics through
+  OTLP/HTTP JSON, with a shared broker service identity and separate diagnostics
+  for request lifecycles, trace export and runtime export. Validated provider
+  result reports produce distinct `provider-reported` observations. OTLP export
+  counters distinguish receiver acceptance, partial rejection and local discard;
+  none establishes application or business success. See [telemetry](docs/telemetry.md).
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the

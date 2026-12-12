@@ -1,4 +1,12 @@
-import type { IProviderTelemetryOptions, IProviderTelemetryRecord, IProviderTelemetryStats, ITelemetryEvent, ITelemetrySpan, TelemetryAttributeValue } from "./telemetry.types";
+import type {
+    IBrokerTelemetryIdentity,
+    IProviderTelemetryOptions,
+    IProviderTelemetryRecord,
+    IProviderTelemetryStats,
+    ITelemetryEvent,
+    ITelemetrySpan,
+    TelemetryAttributeValue,
+} from "./telemetry.types";
 
 const TRACE_ID = /^[0-9a-f]{32}$/;
 const SPAN_ID = /^[0-9a-f]{16}$/;
@@ -117,6 +125,7 @@ export class ProviderTelemetryDispatcher {
     private readonly _stats = {
         accepted: 0,
         exported: 0,
+        rejectedByExporter: 0,
         droppedInvalid: 0,
         droppedOversize: 0,
         droppedQueueFull: 0,
@@ -135,6 +144,16 @@ export class ProviderTelemetryDispatcher {
     }
 
     enqueue(slot: string, params: unknown, frameBytes: number, principal?: string): EnqueueResult {
+        return this._enqueue(slot, params, frameBytes, principal);
+    }
+
+    /** Trusted broker-only path; identity cannot be supplied by a provider notification. */
+    enqueueBroker(slot: string, span: ITelemetrySpan, identity: IBrokerTelemetryIdentity): EnqueueResult {
+        const params = { version: 1, signal: "traces", span };
+        return this._enqueue(slot, params, Buffer.byteLength(JSON.stringify(params)), undefined, identity);
+    }
+
+    private _enqueue(slot: string, params: unknown, frameBytes: number, principal?: string, broker?: IBrokerTelemetryIdentity): EnqueueResult {
         if (this._closed) return "closed";
         if (frameBytes > this._limits.maxFrameBytes) {
             this._stats.droppedOversize++;
@@ -154,6 +173,7 @@ export class ProviderTelemetryDispatcher {
             ...(principal === undefined ? {} : { principal }),
             receivedAtUnixNano: (BigInt(Date.now()) * 1_000_000n).toString(),
             span,
+            ...(broker ? { origin: "broker" as const, broker } : {}),
         });
         this._stats.accepted++;
         this._scheduleDrain();
@@ -206,10 +226,22 @@ export class ProviderTelemetryDispatcher {
         while (this._queue.length > 0) {
             const batch = this._queue.splice(0, this._limits.batchSize);
             try {
-                await this._options.exporter.export(batch);
-                this._stats.exported += batch.length;
+                const result = await this._options.exporter.export(batch);
+                if (
+                    result !== undefined &&
+                    (!Number.isSafeInteger(result.accepted) ||
+                        !Number.isSafeInteger(result.rejected) ||
+                        result.accepted < 0 ||
+                        result.rejected < 0 ||
+                        result.accepted + result.rejected !== batch.length)
+                ) {
+                    throw new Error("Telemetry exporter returned inconsistent acknowledgement counts");
+                }
+                const accepted = result?.accepted ?? batch.length;
+                this._stats.exported += accepted;
+                this._stats.rejectedByExporter += result?.rejected ?? 0;
                 try {
-                    this._options.onExportSuccess?.(batch.length);
+                    this._options.onExportSuccess?.(accepted);
                 } catch {
                     // Observability callbacks must never break the broker lifecycle.
                 }
