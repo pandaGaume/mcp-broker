@@ -31,7 +31,7 @@ import type { IAuthorizationPolicyConfig } from "../authorization/policy.types";
 import type { IProtectedSlot } from "../authority/declaration";
 import { WsTunnelBuilder } from "../ws/ws.tunnel.builder";
 import type { WsTunnel } from "../ws/ws.tunnel";
-import type { IProviderTelemetryRecord } from "../telemetry/telemetry.types";
+import type { IBrokerRequestTelemetryOptions, IProviderTelemetryRecord } from "../telemetry/telemetry.types";
 
 /** Issuer written into every test token. `.invalid` is reserved and resolves nowhere. */
 export const TEST_ISSUER = "https://test-broker.invalid";
@@ -96,6 +96,8 @@ export interface ITestBrokerOptions {
 
     /** Enables a bounded in-memory telemetry exporter for end-to-end trace assertions. */
     readonly telemetry?: boolean;
+    /** Enables broker-owned request traces in the in-memory telemetry sink. */
+    readonly brokerRequests?: boolean | IBrokerRequestTelemetryOptions;
 
     /** Last word on the builder, for anything the options above do not cover. */
     readonly configure?: (builder: WsTunnelBuilder) => void;
@@ -196,8 +198,9 @@ export async function startTestBroker(options: ITestBrokerOptions = {}): Promise
 
     const spans: IProviderTelemetryRecord[] = [];
     const builder = new WsTunnelBuilder().withPort(0).withHost("127.0.0.1").withAuth(auth);
-    if (options.telemetry) {
+    if (options.telemetry || options.brokerRequests) {
         builder.withTelemetry({
+            ...(options.brokerRequests !== undefined ? { brokerRequests: options.brokerRequests } : {}),
             exporter: {
                 export: (records) => {
                     spans.push(...records);

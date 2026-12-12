@@ -39,17 +39,46 @@ export interface IProviderTelemetryRecord {
     principal?: string;
     receivedAtUnixNano: string;
     span: ITelemetrySpan;
+    /** Set only by the broker's own instrumentation, never read from provider frames. */
+    origin?: "broker";
+    broker?: IBrokerTelemetryIdentity;
+}
+
+/** Resource identity for spans produced by the broker itself. */
+export interface IBrokerTelemetryIdentity {
+    serviceName: string;
+    serviceInstanceId: string;
+    version: string;
+}
+
+/** Opt-in broker request instrumentation, independently identified from provider spans. */
+export interface IBrokerRequestTelemetryOptions {
+    /** @default "mcp-broker" */
+    serviceName?: string;
+    /** Defaults to a random identifier for this broker instance. */
+    serviceInstanceId?: string;
+    /** Additional exact slot names to exclude; `_broker` and `opentelemetry` are always excluded. */
+    excludedSlots?: readonly string[];
+}
+
+/** A transport acknowledgement says which exported spans the destination accepted. */
+export interface IProviderTelemetryExportResult {
+    accepted: number;
+    rejected: number;
 }
 
 /** Destination for validated telemetry batches. Implementations may use OTLP, a file, or a test sink. */
 export interface IProviderTelemetryExporter {
-    export(records: readonly IProviderTelemetryRecord[]): void | Promise<void>;
+    /** A legacy void result means the exporter accepted its entire input batch. */
+    export(records: readonly IProviderTelemetryRecord[]): void | IProviderTelemetryExportResult | Promise<void | IProviderTelemetryExportResult>;
     flush?(): void | Promise<void>;
     close?(): void | Promise<void>;
 }
 
 export interface IProviderTelemetryOptions {
     exporter: IProviderTelemetryExporter;
+    /** Disabled unless true or an options object is explicitly supplied. */
+    brokerRequests?: boolean | IBrokerRequestTelemetryOptions;
     /** Maximum notification size accepted from a provider. @default 65536 */
     maxFrameBytes?: number;
     /** Maximum queued spans. New spans are dropped when full. @default 256 */
@@ -70,6 +99,8 @@ export interface IProviderTelemetryStats {
     enabled: boolean;
     accepted: number;
     exported: number;
+    /** Destination-rejected spans from an otherwise successful export acknowledgement. */
+    rejectedByExporter?: number;
     droppedInvalid: number;
     droppedOversize: number;
     droppedQueueFull: number;

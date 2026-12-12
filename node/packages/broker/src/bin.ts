@@ -506,10 +506,21 @@ async function main(): Promise<void> {
                 batchSize: config.telemetry?.batchSize,
                 maxAttributes: config.telemetry?.maxAttributes,
                 maxEvents: config.telemetry?.maxEvents,
+                brokerRequests: config.telemetry?.brokerRequests,
                 onExportError: exportLog.error,
                 onExportSuccess: exportLog.success,
             }
         );
+    }
+
+    const runtimeMetrics = config.telemetry?.runtimeMetrics;
+    const metricsEndpoint = process.env["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"] ?? runtimeMetrics?.endpoint;
+    if (metricsEndpoint) {
+        const metricsHeaders = new Headers(runtimeMetrics?.headers);
+        for (const layer of [otlpHeadersFromEnv(process.env["OTEL_EXPORTER_OTLP_HEADERS"]), otlpHeadersFromEnv(process.env["OTEL_EXPORTER_OTLP_METRICS_HEADERS"])]) {
+            for (const [name, value] of Object.entries(layer)) metricsHeaders.set(name, value);
+        }
+        builder.withBrokerRuntimeTelemetry({ ...runtimeMetrics, endpoint: metricsEndpoint, headers: Object.fromEntries(metricsHeaders.entries()) });
     }
 
     if (useTls) {

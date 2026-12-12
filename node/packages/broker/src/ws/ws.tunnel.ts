@@ -73,7 +73,19 @@ import {
     type IWithdrawnDeclaration,
 } from "../authority/broker.authority";
 import { ResourceSubscriptionRegistry, type ClientKey, type SubscriptionOutcome } from "../subscriptions/resource.subscription.registry";
-import { ProviderTelemetryDispatcher, TELEMETRY_NOTIFICATION_METHOD, ensureTraceparent, type IProviderTelemetryStats } from "../telemetry/index";
+import {
+    BrokerRequestTelemetry,
+    BrokerRuntimeTelemetry,
+    ProviderTelemetryDispatcher,
+    TELEMETRY_NOTIFICATION_METHOD,
+    ensureTraceparent,
+    type BrokerRequestOutcome,
+    type IBrokerRequestTelemetryHandle,
+    type IBrokerRequestTelemetryStats,
+    type IBrokerRuntimeTelemetryStats,
+    type IBrokerRuntimeSnapshot,
+    type IProviderTelemetryStats,
+} from "../telemetry/index";
 import type {
     AllowedOrigins,
     IHttpSession,
@@ -671,6 +683,9 @@ export class WsTunnel implements IBrokerContext {
 
     /** Optional low-priority provider telemetry queue. */
     private readonly _telemetry: ProviderTelemetryDispatcher | null;
+    private readonly _requestTelemetry: BrokerRequestTelemetry | undefined;
+    private readonly _runtimeTelemetry: BrokerRuntimeTelemetry | undefined;
+    private readonly _requestTelemetryHandles = new WeakMap<object, IBrokerRequestTelemetryHandle>();
 
     private readonly _limits: LimitController | undefined;
     private readonly _requestEpoch = randomUUID();
@@ -694,6 +709,23 @@ export class WsTunnel implements IBrokerContext {
             options.resourceSubscriptions
         );
         this._telemetry = options.telemetry ? new ProviderTelemetryDispatcher(options.telemetry) : null;
+        const brokerRequests = options.telemetry?.brokerRequests;
+        if (brokerRequests !== undefined && typeof brokerRequests !== "boolean" && (typeof brokerRequests !== "object" || brokerRequests === null || Array.isArray(brokerRequests)))
+            throw new TypeError("Invalid brokerRequests telemetry options");
+        this._requestTelemetry =
+            this._telemetry && brokerRequests ? new BrokerRequestTelemetry(this._telemetry, brokerRequests === true ? {} : brokerRequests, VERSION) : undefined;
+        const runtimeOptions = options.brokerRuntimeTelemetry;
+        const requestIdentity = this._requestTelemetry?.serviceIdentity;
+        this._runtimeTelemetry = runtimeOptions
+            ? new BrokerRuntimeTelemetry(
+                  {
+                      ...runtimeOptions,
+                      serviceName: runtimeOptions.serviceName ?? requestIdentity?.serviceName,
+                      serviceInstanceId: runtimeOptions.serviceInstanceId ?? requestIdentity?.serviceInstanceId,
+                  },
+                  () => this._brokerRuntimeSnapshot()
+              )
+            : undefined;
         this._validateProtectedSlots();
         this._validateDomains();
         this._authority = new BrokerAuthority({
@@ -709,6 +741,7 @@ export class WsTunnel implements IBrokerContext {
             knownPrincipals: options.knownProviderPrincipals,
             callerRefMaxAgeMs: (options.providerRequestTimeoutMs ?? DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS) || DEFAULT_CALLER_REF_MAX_AGE_MS,
             callerDisclosure: options.callerDisclosure,
+            onResult: (result) => this._requestTelemetry?.recordAuditResult(result),
         });
         this._validateCallerDisclosure();
         this._limits = options.limits ? new LimitController(options.limits) : undefined;
@@ -973,6 +1006,53 @@ export class WsTunnel implements IBrokerContext {
         );
     }
 
+    /** Broker request lifecycles, not provider spans or OTLP destination acknowledgements. */
+    public getBrokerRequestTelemetryStats(): IBrokerRequestTelemetryStats | undefined {
+        return this._requestTelemetry?.stats;
+    }
+
+    public getBrokerRuntimeTelemetryStats(): IBrokerRuntimeTelemetryStats | undefined {
+        return this._runtimeTelemetry?.stats;
+    }
+
+    private _brokerRuntimeSnapshot(): IBrokerRuntimeSnapshot {
+        const providers = this.getProvidersInfo().filter((slot) => slot.name !== "_broker" && slot.name !== "_all");
+        const gauges: Record<string, number> = {
+            "mcp.broker.providers.known": providers.length,
+            "mcp.broker.providers.connected": providers.filter((slot) => slot.connected).length,
+            "mcp.broker.clients.active": providers.reduce((sum, slot) => sum + slot.clientCount, 0),
+            "mcp.broker.sessions.active": providers.reduce((sum, slot) => sum + slot.sessionCount, 0),
+            "mcp.broker.requests.pending": providers.reduce((sum, slot) => sum + slot.pendingCount, 0),
+        };
+        const counters: Record<string, number> = {};
+        const requests = this._requestTelemetry?.stats;
+        if (requests)
+            for (const [key, value] of Object.entries(requests)) {
+                const name = "mcp.broker.requests." + key.replace(/[A-Z]/g, (letter) => "_" + letter.toLowerCase());
+                (key === "active" || key === "activeStreams" ? gauges : counters)[name] = value;
+            }
+        const telemetry = this.getTelemetryStats();
+        gauges["mcp.broker.telemetry.queued"] = telemetry.queued;
+        for (const key of ["accepted", "exported", "droppedInvalid", "droppedOversize", "droppedQueueFull", "droppedExporter", "exportErrors", "rejectedByExporter"] as const) {
+            counters["mcp.broker.telemetry." + key.replace(/[A-Z]/g, (letter) => "_" + letter.toLowerCase())] = telemetry[key] ?? 0;
+        }
+        return { gauges, counters };
+    }
+
+    private _finishRequestTelemetry(entry: object, outcome: BrokerRequestOutcome, response?: unknown): void {
+        const handle = this._requestTelemetryHandles.get(entry);
+        if (!handle) return;
+        this._requestTelemetryHandles.delete(entry);
+        handle.finish(outcome, response);
+    }
+
+    /** Immediate broker refusal before a pending entry exists. Never records payloads. */
+    private _observeRequestOutcome(slot: string, frame: string, outcome: BrokerRequestOutcome, transport = "unknown", response?: unknown): void {
+        if (!this._requestTelemetry) return;
+        const request = parseObjectFrame(frame);
+        if (request) this._requestTelemetry.begin(slot, request, transport)?.finish(outcome, response);
+    }
+
     private _buildProviderInfo(name: string, state: IProviderState): IBrokerProviderInfo {
         let transport: BrokerProviderTransport;
         let connected: boolean;
@@ -1123,7 +1203,10 @@ export class WsTunnel implements IBrokerContext {
                 closed = true;
                 state.internalClients.delete(client);
                 for (const [brokerId, entry] of state.pending) {
-                    if (entry.sink.type === "internal" && entry.sink.client === client) state.pending.delete(brokerId);
+                    if (entry.sink.type === "internal" && entry.sink.client === client) {
+                        this._finishRequestTelemetry(entry, "client-disconnected");
+                        state.pending.delete(brokerId);
+                    }
                 }
                 void this._subscriptions.removeClient(this._internalClientKey(client));
             },
@@ -1308,6 +1391,7 @@ export class WsTunnel implements IBrokerContext {
                 }
 
                 this._startedAt = new Date();
+                this._runtimeTelemetry?.start();
 
                 // Spawn the embedded broker server last so it can already report
                 // accurate state in its first `broker_info` call.
@@ -1442,6 +1526,8 @@ export class WsTunnel implements IBrokerContext {
         this._stopHeartbeat();
         this._stopRequestTimeoutSweep();
         this._stopCallerRefSweep();
+        await this._runtimeTelemetry?.stop();
+        for (const state of this._providers.values()) for (const entry of state.pending.values()) this._finishRequestTelemetry(entry, "broker-stopped");
         const mdns = this._mdns;
         this._mdns = undefined;
         try {
@@ -1832,6 +1918,10 @@ export class WsTunnel implements IBrokerContext {
         // can continue it directly, and an intermediary can replace parent-id
         // with its CLIENT span id before calling the next slot.
         const trace = ensureTraceparent(message);
+        const exchange = sink.type === "http-exchange" ? state.statelessExchanges.get(sink.exchangeId) : undefined;
+        const requestTelemetry =
+            (exchange ? this._requestTelemetryHandles.get(exchange) : undefined) ??
+            this._requestTelemetry?.begin(providerName, message, sink.type, options.brokerOwn || sink.type === "broker");
 
         const brokerId = `${BROKER_REQUEST_ID_PREFIX}${this._limits ? this._requestEpoch + "-" : ""}${this._nextRequestId++}`;
         // A listen or an event stream is answered only when it ends: no deadline.
@@ -1917,11 +2007,13 @@ export class WsTunnel implements IBrokerContext {
             }
             if (failure) {
                 this._authority.releaseRef(callerRef);
+                requestTelemetry?.finish("admission-denied");
                 this._deliverToSink(state, sink, JSON.stringify({ jsonrpc: "2.0", id: clientId, error: { code: -32029, message: "Tool admission refused", data: failure } }));
                 return "";
             }
         }
         state.pending.set(brokerId, { sink, clientId, expiresAt: timeout > 0 ? Date.now() + timeout : 0, ...(callerRef ? { callerRef } : {}) });
+        if (requestTelemetry) this._requestTelemetryHandles.set(state.pending.get(brokerId)!, requestTelemetry);
         message.id = brokerId;
         return JSON.stringify(message);
     }
@@ -2027,6 +2119,7 @@ export class WsTunnel implements IBrokerContext {
         for (const [name, state] of this._providers) {
             for (const [brokerId, entry] of state.pending) {
                 if (entry.expiresAt === 0 || entry.expiresAt > now) continue;
+                this._finishRequestTelemetry(entry, "timed-out");
                 state.pending.delete(brokerId);
                 // Rules with `onTimeout: "release"` free their slot here; the
                 // others keep holding it, since a deadline does not prove the
@@ -2112,7 +2205,7 @@ export class WsTunnel implements IBrokerContext {
      * Applies hierarchical policy to the MCP operations carried in one
      * JSON-RPC frame. `_all` performs provider-specific checks internally.
      */
-    private _authorizeMcpFrame(providerName: string, data: string, principal: IPrincipal | null): boolean {
+    private _authorizeMcpFrame(providerName: string, data: string, principal: IPrincipal | null, observedTransport?: string): boolean {
         const authorization = this._authorization;
         if (!authorization || providerName === AggregateServer.SLOT) return true;
 
@@ -2121,6 +2214,7 @@ export class WsTunnel implements IBrokerContext {
         if (!resource) {
             const decision: IAuthorizationDecision = { allowed: false, reason: "unknown-resource" };
             this._auditDecision(subject, providerName, undefined, undefined, undefined, decision);
+            if (observedTransport) this._observeRequestOutcome(providerName, data, "authorization-denied", observedTransport);
             return false;
         }
 
@@ -2150,7 +2244,10 @@ export class WsTunnel implements IBrokerContext {
                     tool: classified.tool,
                 });
                 this._auditDecision(subject, providerName, resource, classified.capability, classified.tool, decision);
-                if (!decision.allowed) return false;
+                if (!decision.allowed) {
+                    if (observedTransport) this._observeRequestOutcome(providerName, data, "authorization-denied", observedTransport);
+                    return false;
+                }
             } catch (error) {
                 // The evaluation itself threw: a classifier or engine fault, not a
                 // policy miss. The two call for opposite fixes, and the audit event
@@ -2167,6 +2264,7 @@ export class WsTunnel implements IBrokerContext {
                 // answer to a fault.
                 const decision: IAuthorizationDecision = { allowed: false, reason: "evaluation-error" };
                 this._auditDecision(subject, providerName, resource, capability, undefined, decision);
+                if (observedTransport) this._observeRequestOutcome(providerName, data, "authorization-denied", observedTransport);
                 return false;
             }
         }
@@ -2208,6 +2306,7 @@ export class WsTunnel implements IBrokerContext {
 
     /** The JSON-RPC error returned when the slot has nobody behind it. */
     private _notConnectedPayload(providerName: string, frame: string): string {
+        this._observeRequestOutcome(providerName, frame, "provider-unavailable");
         return JSON.stringify({
             jsonrpc: "2.0",
             id: requestIdOf(frame) ?? null,
@@ -2578,7 +2677,10 @@ export class WsTunnel implements IBrokerContext {
         req.on("close", () => {
             state.sseSessions.delete(sessionId);
             for (const [brokerId, entry] of state.pending) {
-                if (entry.sink.type === "sse" && entry.sink.sessionId === sessionId) state.pending.delete(brokerId);
+                if (entry.sink.type === "sse" && entry.sink.sessionId === sessionId) {
+                    this._finishRequestTelemetry(entry, "client-disconnected");
+                    state.pending.delete(brokerId);
+                }
             }
             void this._subscriptions.removeClient(`sse:${sessionId}`);
         });
@@ -2609,7 +2711,7 @@ export class WsTunnel implements IBrokerContext {
             body += chunk.toString();
         });
         req.on("end", () => {
-            if (!this._authorizeMcpFrame(providerName, body, principal)) {
+            if (!this._authorizeMcpFrame(providerName, body, principal, "sse")) {
                 res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
                 res.end(this._policyDeniedPayload(body));
                 return;
@@ -2723,7 +2825,10 @@ export class WsTunnel implements IBrokerContext {
                         // Nothing can answer the requests this session had in
                         // flight; leaving them would pin the ids forever.
                         for (const [brokerId, entry] of state.pending) {
-                            if (entry.sink.type === "http-session" && entry.sink.sessionId === sessionId) state.pending.delete(brokerId);
+                            if (entry.sink.type === "http-session" && entry.sink.sessionId === sessionId) {
+                                this._finishRequestTelemetry(entry, "client-disconnected");
+                                state.pending.delete(brokerId);
+                            }
                         }
                     },
                 };
@@ -2735,7 +2840,7 @@ export class WsTunnel implements IBrokerContext {
 
     /** Relays one frame from an HTTP session to the provider behind the slot. */
     private _fromHttpSession(state: IProviderState, providerName: string, sessionId: string, session: IHttpSession, frame: string): void {
-        if (!this._authorizeMcpFrame(providerName, frame, session.principal)) {
+        if (!this._authorizeMcpFrame(providerName, frame, session.principal, "http-session")) {
             session.transport.send(this._policyDeniedPayload(frame));
             return;
         }
@@ -2779,6 +2884,7 @@ export class WsTunnel implements IBrokerContext {
      */
     private _closeStatelessExchange(state: IProviderState, providerName: string, exchangeId: string, exchange: IStatelessExchange): void {
         if (state.statelessExchanges.get(exchangeId) !== exchange) return;
+        this._finishRequestTelemetry(exchange, "client-disconnected");
         // Removed first: answering below finishes the exchange, and the endpoint calls this again.
         state.statelessExchanges.delete(exchangeId);
 
@@ -2795,6 +2901,7 @@ export class WsTunnel implements IBrokerContext {
 
         for (const [brokerId, entry] of state.pending) {
             if (entry.sink.type !== "http-exchange" || entry.sink.exchangeId !== exchangeId) continue;
+            this._finishRequestTelemetry(entry, "client-disconnected");
             state.pending.delete(brokerId);
             this._authority.releaseRef(entry.callerRef);
             this._limits?.cancelled(providerName, String(brokerId));
@@ -2851,9 +2958,13 @@ export class WsTunnel implements IBrokerContext {
         exchange.method = method;
         const fail = (code: number, text: string) => this._deliverToExchange(state, exchangeId, JSON.stringify({ jsonrpc: "2.0", id, error: { code, message: text } }));
 
-        if (!this._authorizeMcpFrame(providerName, frame, exchange.principal)) {
+        if (!this._authorizeMcpFrame(providerName, frame, exchange.principal, "http-exchange")) {
             exchange.transport.send(this._policyDeniedPayload(frame));
             return;
+        }
+        if (LONG_LIVED_METHODS.has(method)) {
+            const handle = this._requestTelemetry?.begin(providerName, message, "http-exchange");
+            if (handle) this._requestTelemetryHandles.set(exchange, handle);
         }
         if (MCP_STATELESS_REMOVED_METHODS.includes(method)) {
             fail(-32601, `Method not found: ${method} does not exist in protocol ${STATELESS_REVISION}`);
@@ -3434,7 +3545,10 @@ export class WsTunnel implements IBrokerContext {
         ws.on("close", () => {
             state.wsClients.delete(ws);
             for (const [brokerId, entry] of state.pending) {
-                if (entry.sink.type === "ws" && entry.sink.socket === ws) state.pending.delete(brokerId);
+                if (entry.sink.type === "ws" && entry.sink.socket === ws) {
+                    this._finishRequestTelemetry(entry, "client-disconnected");
+                    state.pending.delete(brokerId);
+                }
             }
             void this._subscriptions.removeClient(this._wsClientKey(ws));
         });
@@ -3679,7 +3793,7 @@ export class WsTunnel implements IBrokerContext {
 
     private _routeFromClient(client: WebSocket, state: IProviderState, providerName: string, data: string): void {
         const principal = this._clientPrincipals.get(client) ?? null;
-        if (!this._authorizeMcpFrame(providerName, data, principal)) {
+        if (!this._authorizeMcpFrame(providerName, data, principal, "ws")) {
             client.send(this._policyDeniedPayload(data));
             return;
         }
@@ -3694,6 +3808,7 @@ export class WsTunnel implements IBrokerContext {
             // `providers_list` is what turns it into something actionable: the
             // usual cause is a slot name that does not match the one the provider
             // registered.
+            this._observeRequestOutcome(providerName, data, "provider-unavailable", "ws");
             client.send(
                 JSON.stringify({
                     jsonrpc: "2.0",
@@ -3738,6 +3853,7 @@ export class WsTunnel implements IBrokerContext {
                 this._limits?.complete(providerName, String(msg.id));
                 const entry = state.pending.get(msg.id);
                 if (entry) {
+                    this._finishRequestTelemetry(entry, "response", msg);
                     state.pending.delete(msg.id);
                     this._authority.releaseRef(entry.callerRef);
                     // A listen or an event stream ending names itself in its answer's `_meta`, by the id the provider saw.
@@ -3924,6 +4040,7 @@ export class WsTunnel implements IBrokerContext {
 
         for (const [brokerId, entry] of state.pending) {
             if (entry.clientId !== requestId || !sameSink(entry.sink, sink)) continue;
+            this._finishRequestTelemetry(entry, "cancelled");
             state.pending.delete(brokerId);
             this._authority.releaseRef(entry.callerRef);
             this._limits?.cancelled(providerName, String(brokerId));
@@ -4023,6 +4140,7 @@ export class WsTunnel implements IBrokerContext {
         // the id it chose, so an unaddressed error would leave that request
         // hanging until it times out.
         for (const entry of state.pending.values()) {
+            this._finishRequestTelemetry(entry, "provider-disconnected");
             const error = JSON.stringify({
                 jsonrpc: "2.0",
                 id: entry.clientId,

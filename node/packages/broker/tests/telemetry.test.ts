@@ -130,7 +130,7 @@ describe("provider telemetry routing", () => {
 
 describe("OTLP/HTTP exporter", () => {
     it("maps compact provider spans to an OTLP JSON request", async () => {
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
         const exporter = new OtlpHttpTraceExporter({ endpoint: "http://collector:4318/v1/traces", fetch: fetchMock });
 
         await exporter.export([{ slot: "spoony01", principal: "mcp-modbus", receivedAtUnixNano: "1720000000002000000", span }]);

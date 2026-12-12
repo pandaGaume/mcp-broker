@@ -112,6 +112,10 @@ export interface IBrokerContext {
 
     /** Bounded provider telemetry counters, or `undefined` when unsupported. */
     getTelemetryStats?(): IProviderTelemetryStats | undefined;
+    /** Broker request outcomes, not collector reception acknowledgements. */
+    getBrokerRequestTelemetryStats?(): import("../telemetry/index").IBrokerRequestTelemetryStats | undefined;
+    /** Independent process-metrics exporter health. */
+    getBrokerRuntimeTelemetryStats?(): import("../telemetry/index").IBrokerRuntimeTelemetryStats | undefined;
 
     /**
      * Fires with the names of the slots whose *state* changed: a slot
