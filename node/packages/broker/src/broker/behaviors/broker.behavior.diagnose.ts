@@ -31,6 +31,7 @@ export class BrokerDiagnoseBehavior extends McpBehavior {
             {
                 name: "broker_diagnose",
                 description: brokerBaselineToolDescription("broker_diagnose"),
+                annotations: { readOnlyHint: true },
                 inputSchema: {
                     type: "object",
                     properties: {

@@ -65,6 +65,7 @@ export class BrokerProvidersBehavior extends McpBehavior {
             {
                 name: "providers_list",
                 description: brokerBaselineToolDescription("providers_list"),
+                annotations: { readOnlyHint: true },
                 inputSchema: {
                     type: "object",
                     properties: {},
@@ -74,6 +75,7 @@ export class BrokerProvidersBehavior extends McpBehavior {
             {
                 name: "provider_status",
                 description: brokerBaselineToolDescription("provider_status"),
+                annotations: { readOnlyHint: true },
                 inputSchema: {
                     type: "object",
                     properties: {
