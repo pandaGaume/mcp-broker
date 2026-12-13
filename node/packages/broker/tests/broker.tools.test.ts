@@ -126,11 +126,19 @@ describe("broker_guide", () => {
         const base = await start();
         const broker = await rpcClient(`${base}/_broker`);
 
-        const tools = ((await broker.request("tools/list")).result?.tools as { name: string; description?: string }[]) ?? [];
+        const tools = ((await broker.request("tools/list")).result?.tools as { name: string; description?: string; annotations?: { readOnlyHint?: boolean } }[]) ?? [];
         const names = tools.map((t) => t.name);
         // Alongside the three pre-existing ones, which must not have been lost.
         expect(names).toEqual(expect.arrayContaining(["broker_info", "providers_list", "provider_status", "broker_guide", "broker_diagnose"]));
         expect(tools.find((t) => t.name === "broker_guide")?.description).toBeTruthy();
+        expect(
+            tools
+                .filter((tool) => tool.annotations?.readOnlyHint === true)
+                .map((tool) => tool.name)
+                .sort()
+        ).toEqual(["broker_info", "providers_list", "provider_status", "broker_guide", "broker_diagnose"].sort());
+        expect(names).toContain("broker_declaration_withdraw");
+        expect(tools.find((tool) => tool.name === "broker_declaration_withdraw")?.annotations?.readOnlyHint).not.toBe(true);
 
         const resources = ((await broker.request("resources/list")).result?.resources as { uri: string; name?: string }[]) ?? [];
         const uris = resources.map((r) => r.uri);

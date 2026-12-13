@@ -50,6 +50,7 @@ export class BrokerInfoBehavior extends McpBehavior {
             {
                 name: "broker_info",
                 description: brokerBaselineToolDescription("broker_info"),
+                annotations: { readOnlyHint: true },
                 inputSchema: {
                     type: "object",
                     properties: {},

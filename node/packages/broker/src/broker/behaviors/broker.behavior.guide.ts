@@ -60,6 +60,7 @@ export class BrokerGuideBehavior extends McpBehavior {
             {
                 name: "broker_guide",
                 description: brokerBaselineToolDescription("broker_guide"),
+                annotations: { readOnlyHint: true },
                 inputSchema: {
                     type: "object",
                     properties: {
