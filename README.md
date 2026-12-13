@@ -95,6 +95,8 @@ All of it is optional: without a security file nothing is enforced, which suits 
 
 Slots built for this broker, each publishing one capability an agent can use. They are separate repositories; the broker depends on none of them.
 
+The [family catalogue](docs/family.md) describes nine complementary projects, their documented connection modes, and their status. The same directory is available as a [JSON dictionary](docs/family.json).
+
 | package | the slot it gives an agent |
 |---|---|
 | [mcp-core](https://github.com/pandaGaume/mcp-core) | not a slot: the TypeScript MCP servers and clients the others are built on, and the WebMCP bridge |
