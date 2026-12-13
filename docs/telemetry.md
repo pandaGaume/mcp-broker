@@ -360,7 +360,7 @@ The broker enforces structural and size limits. The SCADA and Modbus providers
 enforce this semantic data policy because the broker intentionally does not
 understand their protocols.
 
-## Broker self-observability (working tree, opt-in)
+## Broker self-observability (1.17.0, opt-in)
 
 The provider pipeline above remains available. The broker can additionally
 observe its own request/response lifecycle and export process metrics without

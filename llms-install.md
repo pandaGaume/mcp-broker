@@ -9,7 +9,7 @@ mcp-broker is published on npm. No build step, no API key required.
   "mcpServers": {
     "mcp-broker": {
       "command": "npx",
-      "args": ["-y", "@cyanmycelium/mcp-broker@1.16.0"],
+      "args": ["-y", "@cyanmycelium/mcp-broker@1.17.0"],
       "env": {
         "MCP_BROKER_STDIO_PROVIDER": "_broker",
         "MCP_BROKER_PORT": "3000",

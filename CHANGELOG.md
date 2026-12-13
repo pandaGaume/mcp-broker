@@ -22,12 +22,6 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
-- **broker** Opt-in broker request telemetry and bounded process metrics through
-  OTLP/HTTP JSON, with a shared broker service identity and separate diagnostics
-  for request lifecycles, trace export and runtime export. Validated provider
-  result reports produce distinct `provider-reported` observations. OTLP export
-  counters distinguish receiver acceptance, partial rejection and local discard;
-  none establishes application or business success. See [telemetry](docs/telemetry.md).
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the
@@ -210,6 +204,80 @@ repository; the changes it needed for this release are listed under
   argument, `IMcpRequestContext` (`requestId`, `method`, `params._meta`
   frozen). This is how a provider reads the broker's caller reference
   (`request?.meta`). Adapters written without it are unchanged.
+
+## [1.17.0] - 2026-12-13
+
+Broker 1.17.0: opt-in broker self-observability, OTLP receipt accounting,
+Events delivery authorization and read-only bootstrap tool metadata. The
+provider package remains at 0.6.0 and is versioned independently.
+
+### Added
+
+- **broker** Observe the broker's own request lifecycle through the existing
+  bounded OTLP/HTTP JSON pipeline. Enable `telemetry.brokerRequests`, or pass
+  `brokerRequests` to `withOtlpHttpTelemetry()` / `withTelemetry()`. Spans
+  distinguish replies, JSON-RPC/tool errors, authorization and admission
+  refusals, cancellation, timeout, disconnect and unavailable providers.
+  Long-lived Events/listen streams have separate counters. `_broker` and
+  `opentelemetry` are excluded; operators can exclude their own observation
+  and storage slots to prevent feedback.
+- **broker** Export bounded process and broker-state metrics without an SDK
+  dependency: RSS, heap, cumulative CPU time, uptime, event-loop delay,
+  providers, clients, sessions, pending calls and request/export counters.
+  Configure `telemetry.runtimeMetrics` or `withBrokerRuntimeTelemetry()`.
+  Metrics have a separate endpoint and headers, including
+  `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` and
+  `OTEL_EXPORTER_OTLP_METRICS_HEADERS`; `OTEL_EXPORTER_OTLP_HEADERS` is the
+  explicit common fallback. There is one runtime export in flight and no
+  retry backlog. Broker request traces and runtime metrics share their default
+  service identity when both are enabled.
+- **broker** An accepted provider audit-result report can emit a distinct
+  `mcp.broker.audit.result` observation, labelled `provider-reported` and
+  correlated by known decision/trace identifiers. This records the
+  authenticated provider's declaration, not independently verified business
+  success. Invalid, duplicate and wrong-provider reports create no such
+  observation; arguments, subject ids and native payload text are not copied.
+- **broker** `broker_diagnose` exposes separate `requestTelemetry`,
+  `runtimeTelemetry` and trace-export `telemetry` snapshots. See
+  [telemetry](docs/telemetry.md) for configuration, exclusions, sampling and
+  acknowledgement semantics.
+
+### Security
+
+- **broker** Require `mcp.events.read` when delivering the five
+  `notifications/events/*` methods, as well as when opening the stream.
+  Revoking the slot grant now prevents further delivery on an already-open
+  Events stream. This fixes the missing notification classification; it does
+  not add a policy hot-reload API or grant access to any caller.
+
+### Fixed
+
+- **broker** The built-in OTLP/HTTP JSON exporters validate bounded JSON
+  acknowledgements and partial-success counts. `exported` counts spans
+  accepted by the receiver; `rejectedByExporter` counts explicit rejections.
+  Missing, malformed or non-JSON responses no longer count as acceptance.
+  Export errors omit the collector response body. Local discard after a
+  failed exchange remains distinct from known remote rejection.
+- **broker** Export deadlines do not let an uncooperative fetch or response
+  reader accumulate additional in-flight operations. Instrumentation stays
+  outside the MCP control path. Existing custom exporters remain compatible:
+  a legacy `void` return accepts its batch locally; an exporter can instead
+  return validated `{ accepted, rejected }` counts. Neither local queue
+  admission nor collector receipt establishes application execution success.
+- **broker** Mark only `broker_info`, `providers_list`, `provider_status`,
+  `broker_guide` and `broker_diagnose` with `annotations.readOnlyHint: true`,
+  so hosts can recognize bootstrap introspection as reads. Administrative
+  declaration withdrawal and limit release remain unmarked. These hints do
+  not replace broker authorization or change the tools' behavior.
+
+### Documentation and discovery
+
+- Add a reviewed MCP family catalogue and JSON capability dictionary, with
+  source links and explicit documentation/visibility limits. It is not a
+  runtime registry or a compatibility certification.
+- Add Cline installation guidance and agent-plugin/Cursor MCP metadata, plus
+  links to the Mission Control proof and Glama listing. These files do not
+  install a package or publish a release by themselves.
 
 ## [provider 0.6.0] - 2026-12-07
 

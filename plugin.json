@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mcp-broker",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "One MCP endpoint for many MCP servers: providers publish into named slots, with identity, authorization, and audit in one place.",
   "author": {
     "name": "pandaGaume"
