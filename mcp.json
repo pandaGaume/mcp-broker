@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@cyanmycelium/mcp-broker@1.17.0"
+        "@cyanmycelium/mcp-broker@1.17.1"
       ],
       "env": {
         "MCP_BROKER_PORT": "3000",
