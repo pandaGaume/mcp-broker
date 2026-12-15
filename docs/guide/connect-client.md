@@ -91,8 +91,10 @@ On any slot but `_all`, `resources/subscribe` and `resources/unsubscribe` work o
 every transport (WebSocket, SSE, Streamable HTTP, stdio). The broker keeps the
 subscriptions per session and sends the provider one subscribe per URI, so N
 clients cost the provider one. `notifications/resources/updated` reaches only
-the sessions subscribed to that exact URI (no normalization); every other
-notification is still broadcast to the whole slot.
+the sessions subscribed to that exact URI (no normalization), and
+`notifications/progress` only the client whose request it belongs to, with the
+`progressToken` that client chose; every other notification is still broadcast
+to the whole slot.
 
 - Subscribing twice is one subscription; unsubscribing from something you do
   not hold succeeds.

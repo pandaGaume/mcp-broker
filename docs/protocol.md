@@ -23,7 +23,7 @@ so a client arriving first is served immediately.
 ```
 
 **Request ids are allocated by the broker.** A client's id is replaced on the
-way out with a broker-side `brk-<n>` string and restored before the response
+way out with a broker-side `brk-<epoch>-<n>` string and restored before the response
 reaches the client. This is what keeps two clients that both pick id `1` from
 colliding on one slot. A provider must echo the id **verbatim**, including its
 type: a response carrying `1` for a request that carried `"1"` matches nothing
@@ -168,13 +168,21 @@ client B  resources/unsubscribe      ->  broker  ->  provider  resources/unsubsc
 
 Operations on one URI are serialized, so concurrent subscribers produce one
 upstream call and an unsubscribe never overtakes the subscribe it undoes. The
-upstream requests carry broker-assigned ids (`brk-<n>`) and their answers are
+upstream requests carry broker-assigned ids (`brk-<epoch>-<n>`) and their answers are
 consumed by the broker.
 
 A provider's `notifications/resources/updated` is delivered to the sessions
 subscribed to `params.uri`, matched exactly, after a per-recipient policy check.
-One without a string `params.uri` is dropped. Every other provider notification
-is broadcast to the slot as before.
+One without a string `params.uri` is dropped.
+
+A provider's `notifications/progress` is delivered to the client whose request
+it belongs to, over every transport. The provider receives a `progressToken` of
+the broker's (a string, to echo verbatim) in place of the client's, and the
+client gets its own back, so two clients may use the same token. Progress of a
+request already answered, cancelled or timed out is dropped, unless the answer
+was a task. A request in a JSON-RPC batch keeps the client's token, and its
+progress is broadcast. Every other provider notification is broadcast to the
+slot as before.
 
 When a provider (re)attaches to a slot that still has subscribers, the broker
 sends, in order: the last `initialize` a client sent on that slot,

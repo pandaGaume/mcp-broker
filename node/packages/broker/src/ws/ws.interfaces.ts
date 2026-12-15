@@ -181,11 +181,6 @@ export interface IStatelessExchange {
      * written on this exchange when it is at that level or above.
      */
     logLevel?: McpLoggingLevel;
-    /**
-     * The client's `progressToken`. The provider receives a token of the
-     * broker's naming this exchange, and its progress comes back here only.
-     */
-    progressToken?: string | number;
 }
 
 /** What a `subscriptions/listen` served by the broker delivers. */
@@ -227,6 +222,13 @@ export interface IPendingRequest {
      * declared nothing.
      */
     readonly callerRef?: string;
+
+    /**
+     * The client's `progressToken`, when the request carried one. The provider
+     * receives a token of the broker's naming this request instead, and its
+     * progress comes back to this client only, with this token.
+     */
+    readonly progressToken?: string | number;
 }
 
 /**
@@ -249,6 +251,11 @@ export interface IProviderState {
      * for why the client's own id cannot be the key.
      */
     readonly pending: Map<string | number, IPendingRequest>;
+    /**
+     * Where the progress of a request already answered with a task goes, by
+     * the request's broker id: its `progressToken` outlives the answer. Bounded.
+     */
+    readonly taskProgress: Map<string, Pick<IPendingRequest, "sink" | "progressToken">>;
     /** Active legacy SSE sessions (Claude), keyed by session id. */
     readonly sseSessions: Map<string, ServerResponse>;
     /** Active Streamable HTTP sessions, keyed by `Mcp-Session-Id`. */

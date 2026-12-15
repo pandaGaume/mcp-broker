@@ -342,7 +342,8 @@ describe("caller references", () => {
         const call = plain.received.find((m) => m.method === "tools/call")!;
         expect(callerOf(call)).toBeUndefined();
         expect(call.params?._meta).toEqual({
-            progressToken: 1,
+            // The broker's own token: the client gets its 1 back on its progress.
+            progressToken: expect.stringMatching(/^broker-progress:/),
             traceparent: expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/),
         });
     });
