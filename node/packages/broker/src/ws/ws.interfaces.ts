@@ -282,6 +282,8 @@ export interface IProviderState {
      * and detach.
      */
     handshake?: Promise<Record<string, unknown>>;
+    /** `Date.now()` when the slot was last named or seen in use. Read by the sweep that forgets unused slots. */
+    lastUsedMs: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -462,6 +464,15 @@ export interface IWsTunnelOptions {
      * @default 60000
      */
     providerRequestTimeoutMs?: number;
+
+    /**
+     * How long a slot nobody uses is remembered: no provider, upstream, client,
+     * session, subscription or pending request. `0` remembers it until the
+     * broker stops.
+     *
+     * @default 600000
+     */
+    slotRetentionMs?: number;
 
     /**
      * Bounds on `resources/subscribe` bookkeeping. Every field is optional and

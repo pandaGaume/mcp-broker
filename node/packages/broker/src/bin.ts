@@ -56,6 +56,7 @@
  * |                                |          | None means no browser origin passes.                   |
  * | MCP_BROKER_PROVIDER_HEARTBEAT_MS      | 30000 | Provider ws ping interval; 0 disables liveness.  |
  * | MCP_BROKER_PROVIDER_REQUEST_TIMEOUT_MS| 60000 | Deadline for one provider answer; 0 disables.    |
+ * | MCP_BROKER_SLOT_RETENTION_MS  | 600000        | Forget an unused slot after this time; 0 never.  |
  * | MCP_BROKER_PROVIDER_TAKEOVER   | liveness | "reject" | "liveness" | "always" on slot contention |
  * | OTEL_EXPORTER_OTLP_TRACES_ENDPOINT | (none) | Full OTLP/HTTP traces endpoint.               |
  * | OTEL_EXPORTER_OTLP_HEADERS     | (none)   | Comma-separated percent-encoded key=value.     |
@@ -124,6 +125,7 @@ function printHelp(): void {
             `PROVIDER LIVENESS\n` +
             `  MCP_BROKER_PROVIDER_HEARTBEAT_MS       Ping interval per provider socket (default 30000, 0 off)\n` +
             `  MCP_BROKER_PROVIDER_REQUEST_TIMEOUT_MS Deadline for one provider answer (default 60000, 0 off)\n` +
+            `  MCP_BROKER_SLOT_RETENTION_MS           Forget an unused slot after this time (default 600000, 0 never)\n` +
             `  MCP_BROKER_PROVIDER_TAKEOVER           reject | liveness | always (default liveness)\n\n` +
             `PROVIDER TELEMETRY (OpenTelemetry, opt-in)\n` +
             `  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT     Full OTLP/HTTP endpoint, enables trace export\n` +
@@ -210,6 +212,7 @@ envFromConfig("MCP_BROKER_SSE_PATH", config.paths?.sse);
 envFromConfig("MCP_BROKER_MESSAGES_PATH", config.paths?.messages);
 envFromConfig("MCP_BROKER_PROVIDER_HEARTBEAT_MS", config.providerHeartbeatIntervalMs);
 envFromConfig("MCP_BROKER_PROVIDER_REQUEST_TIMEOUT_MS", config.providerRequestTimeoutMs);
+envFromConfig("MCP_BROKER_SLOT_RETENTION_MS", config.slotRetentionMs);
 envFromConfig("MCP_BROKER_MAX_SUBSCRIPTIONS_PER_CLIENT", config.resourceSubscriptions?.maxSubscriptionsPerClient);
 envFromConfig("MCP_BROKER_MAX_SUBSCRIPTIONS_PER_SLOT", config.resourceSubscriptions?.maxSubscriptionsPerSlot);
 envFromConfig("MCP_BROKER_MAX_RESOURCE_URI_LENGTH", config.resourceSubscriptions?.maxResourceUriLength);
@@ -315,6 +318,7 @@ function millisFromEnv(envName: string): number | undefined {
 
 const providerHeartbeatIntervalMs = millisFromEnv("MCP_BROKER_PROVIDER_HEARTBEAT_MS");
 const providerRequestTimeoutMs = millisFromEnv("MCP_BROKER_PROVIDER_REQUEST_TIMEOUT_MS");
+const slotRetentionMs = millisFromEnv("MCP_BROKER_SLOT_RETENTION_MS");
 
 /** Reads a positive whole number from the environment, or `undefined` (with a warning) for anything else. */
 function countFromEnv(envName: string): number | undefined {
@@ -482,6 +486,9 @@ async function main(): Promise<void> {
     }
     if (providerRequestTimeoutMs !== undefined) {
         builder.withProviderRequestTimeout(providerRequestTimeoutMs);
+    }
+    if (slotRetentionMs !== undefined) {
+        builder.withSlotRetention(slotRetentionMs);
     }
     // Only the limits actually set: an `undefined` field would override the default.
     const limits = Object.fromEntries(Object.entries(resourceSubscriptionLimits).filter(([, v]) => v !== undefined));
