@@ -1,0 +1,39 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "mcp-broker",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-01",
+
+    // One broker, one container: slots and sessions live in its memory.
+    // `durable_object`: src/index.ts starts and stops it, a deployment does not.
+    "containers": [
+        {
+            "class_name": "BrokerContainer",
+            "scheduling_policy": "durable_object",
+            "images": {
+                "broker": {
+                    "dockerfile": "../../node/packages/broker/Dockerfile",
+                    "build_context": "../../node"
+                }
+            }
+        }
+    ],
+    "durable_objects": { "bindings": [{ "name": "BROKER", "class_name": "BrokerContainer" }] },
+    "exports": { "BrokerContainer": { "type": "durable-object", "storage": "sqlite" } },
+
+    "vars": {
+        // Origins of the pages that publish slots, comma separated, scheme and port included.
+        // A browser on any other origin is refused, whatever ticket it shows.
+        "PAGE_ORIGINS": "http://localhost:5173",
+        // lite (256 MiB), basic (1 GiB), standard-1 (4 GiB)... See README.md.
+        "INSTANCE": "basic",
+        // Where the broker is created the first time: weur, eeur, enam, wnam, apac... A hint, not a guarantee.
+        "LOCATION": "weur",
+        "PROVIDER_REQUEST_TIMEOUT_MS": "60000"
+    },
+    // Set with `wrangler secret put`, or in .dev.vars locally. Never here.
+    "secrets": { "required": ["TICKET_SECRET", "PROVIDER_SECRET"] },
+
+    // The Worker logs request URLs, and a page's ticket is in its URL: keep tickets short-lived.
+    "observability": { "enabled": true }
+}
