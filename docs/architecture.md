@@ -17,7 +17,7 @@
 
 A **provider** registers under a named slot. Each slot is independent: pending requests, notification streams, and connected clients are tracked per slot.
 
-A **client** addresses a provider by name. Multiple clients can target the same provider simultaneously and each receives the responses to its own requests plus broadcast notifications from that provider, and the `notifications/resources/updated` for the URIs it subscribed to.
+A **client** addresses a provider by name. Multiple clients can target the same provider simultaneously and each receives the responses to its own requests plus broadcast notifications from that provider, the `notifications/progress` of its own requests, and the `notifications/resources/updated` for the URIs it subscribed to.
 
 ## Provider transports (incoming)
 
@@ -72,15 +72,20 @@ When any of these references a provider name for the first time, the broker crea
 - `sseSessions`, `mcpGetSessions`: open notification streams
 - `wsClients`: raw WS MCP clients on this slot
 
-A request from any client is assigned a broker-side id (`brk-<n>`), which
+A request from any client is assigned a broker-side id (`brk-<epoch>-<n>`), which
 replaces the client's id on the wire to the provider and is restored before the
 response is delivered. That namespacing is what lets two clients on one slot
 both use JSON-RPC id `1` without colliding; keying `pending` on the client's raw
 id, as earlier versions did, hung one caller and delivered the other caller's
-body to it. A provider therefore sees **string** ids it must echo verbatim.
+body to it. The epoch is drawn at random by each broker: a provider that
+outlives a restart and answers late names a request the new broker never made,
+and the answer is dropped. A provider therefore sees **string** ids it must echo verbatim.
 Notifications without an id are not tracked and are broadcast to all sinks of
-that slot, with one exception: `notifications/resources/updated` goes only to
-the sessions subscribed to its URI.
+that slot, with two exceptions: `notifications/resources/updated` goes only to
+the sessions subscribed to its URI, and `notifications/progress` only to the
+client whose request it belongs to. For the latter the broker swaps the client's
+`progressToken` for one naming the request, and puts the client's back on the
+way out.
 
 `resources/subscribe` and `resources/unsubscribe` never reach the provider one
 per client. A per-slot `ResourceSubscriptionRegistry` keeps who is subscribed to

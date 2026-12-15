@@ -346,7 +346,8 @@ transport. The broker owns the reference count between clients and provider:
   serialized per URI.
 - `notifications/resources/updated` reaches only the sessions subscribed to that
   exact `params.uri`. One without a usable `uri` is dropped and logged, never
-  broadcast. Every other notification is still broadcast to the slot.
+  broadcast. `notifications/progress` reaches only the client whose request it
+  belongs to; every other notification is still broadcast to the slot.
 - Closing a WebSocket or an SSE stream, `DELETE /<slot>/mcp`, closing stdio,
   closing an in-process client from `openInternalClient()`, and stopping the
   broker all release what the client held.

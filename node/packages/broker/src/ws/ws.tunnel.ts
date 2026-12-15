@@ -92,6 +92,7 @@ import type {
     IHttpSession,
     IInternalClient,
     ILoopbackProviderHandle,
+    IPendingRequest,
     IProviderState,
     IStatelessExchange,
     IWsTunnelOptions,
@@ -226,11 +227,17 @@ const LONG_LIVED_METHODS: ReadonlySet<string> = new Set(["subscriptions/listen",
 const STATELESS_REQUEST_META_KEYS: readonly string[] = [MCP_META.protocolVersion, MCP_META.clientCapabilities, MCP_META.clientInfo, MCP_META.logLevel];
 
 /**
- * Prefix of the `progressToken` the broker hands a provider in place of a
- * stateless client's, followed by the exchange id (a random UUID): the
- * provider's progress then names the one exchange it belongs to.
+ * Prefix of the `progressToken` the broker hands a provider in place of the
+ * client's, followed by the broker's id for the request: the provider's
+ * progress then names the one request it belongs to.
  */
-const EXCHANGE_PROGRESS_PREFIX = "broker-exchange:";
+const PROGRESS_TOKEN_PREFIX = "broker-progress:";
+
+/**
+ * How many tasks a slot keeps a progress route for after their request was
+ * answered. Past that the oldest is forgotten, and its progress dropped.
+ */
+const MAX_TASK_PROGRESS_ROUTES = 1024;
 
 /** The `subscriptions/listen` flag each list notification answers to. */
 const LIST_CHANGED_FLAG: Readonly<Record<string, "toolsListChanged" | "promptsListChanged" | "resourcesListChanged">> = Object.freeze({
@@ -561,8 +568,8 @@ export class WsTunnel implements IBrokerContext {
     private _requestTimeoutTimer: NodeJS.Timeout | null = null;
 
     /**
-     * Counter behind every broker-assigned request id. Monotonic per process,
-     * which is all the uniqueness the pending maps need.
+     * Counter behind every broker-assigned request id. Starts over with each
+     * broker, so an id also carries {@link _requestEpoch}.
      */
     private _nextRequestId = 1;
 
@@ -700,6 +707,13 @@ export class WsTunnel implements IBrokerContext {
     private readonly _requestTelemetryHandles = new WeakMap<object, IBrokerRequestTelemetryHandle>();
 
     private readonly _limits: LimitController | undefined;
+    /**
+     * Drawn once per broker and written into every request id. A provider can
+     * outlive the broker (a page reconnects on its own after a restart) and
+     * still answer a request of the previous one: without the epoch that id
+     * would name a request of this one, and another client would receive the
+     * answer.
+     */
     private readonly _requestEpoch = randomUUID();
 
     constructor(options: IWsTunnelOptions) {
@@ -1938,7 +1952,7 @@ export class WsTunnel implements IBrokerContext {
             (exchange ? this._requestTelemetryHandles.get(exchange) : undefined) ??
             this._requestTelemetry?.begin(providerName, message, sink.type, options.brokerOwn || sink.type === "broker");
 
-        const brokerId = `${BROKER_REQUEST_ID_PREFIX}${this._limits ? this._requestEpoch + "-" : ""}${this._nextRequestId++}`;
+        const brokerId = `${BROKER_REQUEST_ID_PREFIX}${this._requestEpoch}-${this._nextRequestId++}`;
         // A listen or an event stream is answered only when it ends: no deadline.
         const timeout = options.longLived ? 0 : this._requestTimeoutMs();
 
@@ -2029,8 +2043,16 @@ export class WsTunnel implements IBrokerContext {
         }
         // Written before the request is registered: if this throws, nothing is left waiting.
         message.id = brokerId;
+        // A `broker` sink takes one answer and nothing else: no progress for it.
+        const progressToken = sink.type === "broker" ? undefined : this._scopeProgressToken(message, brokerId);
         const relayed = JSON.stringify(message);
-        state.pending.set(brokerId, { sink, clientId, expiresAt: timeout > 0 ? Date.now() + timeout : 0, ...(callerRef ? { callerRef } : {}) });
+        state.pending.set(brokerId, {
+            sink,
+            clientId,
+            expiresAt: timeout > 0 ? Date.now() + timeout : 0,
+            ...(callerRef ? { callerRef } : {}),
+            ...(progressToken !== undefined ? { progressToken } : {}),
+        });
         if (requestTelemetry) this._requestTelemetryHandles.set(state.pending.get(brokerId)!, requestTelemetry);
         return relayed;
     }
@@ -3054,7 +3076,7 @@ export class WsTunnel implements IBrokerContext {
 
         const era = await this._providerEra(providerName, state);
         if (!live()) return;
-        this._scopeExchangeNotifications(exchange, exchangeId, message, method);
+        this._noteExchangeLogLevel(exchange, message, method);
         if (era === "stateless") {
             relay();
             return;
@@ -3081,46 +3103,20 @@ export class WsTunnel implements IBrokerContext {
     }
 
     /**
-     * Notes which logs and which progress a relayed stateless request asked
-     * for, before its `_meta` goes to the provider.
+     * Notes which logs a relayed stateless request asked for, before its
+     * `_meta` goes to the provider.
      *
-     * The provider emits both on its connection to the broker, without
-     * naming the request, whatever revision it speaks. So the client's
-     * `progressToken` is swapped for one naming this exchange (see
-     * {@link _routeExchangeProgress}), and the `logLevel` is kept here for
-     * {@link _broadcast}. A long-lived request gets neither: it carries
+     * The provider emits them on its connection to the broker, without naming
+     * the request, whatever revision it speaks: the `logLevel` is kept here
+     * for {@link _broadcast}. A long-lived request gets none: it carries
      * notifications of its own.
      */
-    private _scopeExchangeNotifications(exchange: IStatelessExchange, exchangeId: string, message: Record<string, unknown>, method: string): void {
+    private _noteExchangeLogLevel(exchange: IStatelessExchange, message: Record<string, unknown>, method: string): void {
         if (LONG_LIVED_METHODS.has(method)) return;
         const meta = metaOf(message);
         if (!meta) return;
         const level = meta[MCP_META.logLevel];
         if (typeof level === "string" && (MCP_LOGGING_LEVELS as readonly string[]).includes(level)) exchange.logLevel = level as IStatelessExchange["logLevel"];
-        const token = meta.progressToken;
-        if (typeof token === "string" || typeof token === "number") {
-            exchange.progressToken = token;
-            meta.progressToken = `${EXCHANGE_PROGRESS_PREFIX}${exchangeId}`;
-        }
-    }
-
-    /**
-     * Delivers a `notifications/progress` naming a stateless exchange (see
-     * {@link _scopeExchangeNotifications}) to that exchange only, with the
-     * client's token back in place. Returns `false` for any other frame. One
-     * whose exchange has ended is dropped.
-     */
-    private _routeExchangeProgress(state: IProviderState, providerName: string, message: Record<string, unknown>): boolean {
-        if (message.method !== "notifications/progress") return false;
-        const params = message.params as Record<string, unknown> | undefined;
-        const token = params?.progressToken;
-        if (typeof token !== "string" || !token.startsWith(EXCHANGE_PROGRESS_PREFIX)) return false;
-        const exchange = state.statelessExchanges.get(token.slice(EXCHANGE_PROGRESS_PREFIX.length));
-        if (!exchange || exchange.progressToken === undefined) return true;
-        params!.progressToken = exchange.progressToken;
-        const data = JSON.stringify(message);
-        if (this._authorizeMcpFrame(providerName, data, exchange.principal)) exchange.transport.send(data);
-        return true;
     }
 
     /**
@@ -3275,6 +3271,82 @@ export class WsTunnel implements IBrokerContext {
         const data = JSON.stringify(message);
         if (this._authorizeMcpFrame(providerName, data, this._principalOfSink(state, entry.sink))) this._deliverToSink(state, entry.sink, data);
         return true;
+    }
+
+    /**
+     * Swaps the client's `progressToken` for one naming this request, and
+     * returns the client's, to be put back by {@link _routeProgress}.
+     *
+     * Clients choose their tokens, and two of them on one slot commonly choose
+     * the same one (many use the request id, counted from 1). Relayed as they
+     * were, the provider could not tell them apart, and its progress had to be
+     * broadcast: each client took the others' progress for its own.
+     */
+    private _scopeProgressToken(message: Record<string, unknown>, brokerId: string): string | number | undefined {
+        const meta = metaOf(message);
+        const token = meta?.progressToken;
+        if (typeof token !== "string" && typeof token !== "number") return undefined;
+        meta!.progressToken = `${PROGRESS_TOKEN_PREFIX}${brokerId}`;
+        return token;
+    }
+
+    /**
+     * Delivers a `notifications/progress` carrying a token of the broker's to
+     * the client whose request it names, and to no other, with that client's
+     * own token back in place. Dropped once the request is settled, unless it
+     * was answered with a task, whose progress goes on after the answer.
+     *
+     * Returns `false` for any other frame, and for a token the broker did not
+     * give: an item of a JSON-RPC batch, which is not renumbered either, or a
+     * provider making tokens up. Those are broadcast, as they always were.
+     */
+    private _routeProgress(state: IProviderState, providerName: string, message: Record<string, unknown>): boolean {
+        if (message.method !== "notifications/progress") return false;
+        const params = message.params as Record<string, unknown> | null | undefined;
+        const token = params?.progressToken;
+        if (typeof token !== "string" || !token.startsWith(PROGRESS_TOKEN_PREFIX)) return false;
+
+        const brokerId = token.slice(PROGRESS_TOKEN_PREFIX.length);
+        const entry = state.pending.get(brokerId) ?? state.taskProgress.get(brokerId);
+        if (entry?.progressToken === undefined) return true;
+
+        params!.progressToken = entry.progressToken;
+        const data = JSON.stringify(message);
+        if (this._authorizeMcpFrame(providerName, data, this._principalOfSink(state, entry.sink))) this._deliverToSink(state, entry.sink, data);
+        return true;
+    }
+
+    /**
+     * Keeps the progress route of a request answered with a task (revision
+     * 2025-11-25): its `progressToken` stays valid for the life of the task.
+     * The broker does not follow tasks, so routes are bounded instead, and
+     * those of clients that left go first.
+     */
+    private _keepTaskProgress(state: IProviderState, brokerId: string, entry: IPendingRequest, result: unknown): void {
+        if (entry.progressToken === undefined || typeof (result as { task?: unknown } | null | undefined)?.task !== "object") return;
+        for (const [id, kept] of state.taskProgress) if (!this._isSinkLive(state, kept.sink)) state.taskProgress.delete(id);
+        state.taskProgress.set(brokerId, { sink: entry.sink, progressToken: entry.progressToken });
+        if (state.taskProgress.size > MAX_TASK_PROGRESS_ROUTES) state.taskProgress.delete(state.taskProgress.keys().next().value!);
+    }
+
+    /** Whether the client behind a sink is still there to hear something. */
+    private _isSinkLive(state: IProviderState, sink: ResponseSink): boolean {
+        switch (sink.type) {
+            case "ws":
+                return state.wsClients.has(sink.socket);
+            case "sse":
+                return state.sseSessions.has(sink.sessionId);
+            case "http-session":
+                return state.httpSessions.has(sink.sessionId);
+            case "http-exchange":
+                return state.statelessExchanges.has(sink.exchangeId);
+            case "internal":
+                return state.internalClients.has(sink.client);
+            case "stdio":
+                return true;
+            case "broker":
+                return false;
+        }
     }
 
     /** Writes one JSON-RPC message as an SSE `message` event. */
@@ -3924,6 +3996,7 @@ export class WsTunnel implements IBrokerContext {
                 if (entry) {
                     this._finishRequestTelemetry(entry, "response", msg);
                     state.pending.delete(msg.id);
+                    this._keepTaskProgress(state, String(msg.id), entry, (msg as { result?: unknown }).result);
                     this._authority.releaseRef(entry.callerRef);
                     // A listen or an event stream ending names itself in its answer's `_meta`, by the id the provider saw.
                     const resultMeta = metaOf({ params: (msg as { result?: unknown }).result });
@@ -3935,8 +4008,8 @@ export class WsTunnel implements IBrokerContext {
                 }
             } else if (this._routeTaggedNotification(state, providerName, msg as Record<string, unknown>)) {
                 // Belongs to one stateless request still open (a listen, an event stream): delivered there only.
-            } else if (this._routeExchangeProgress(state, providerName, msg as Record<string, unknown>)) {
-                // Progress of one stateless request, by the token the broker gave it: delivered there only.
+            } else if (this._routeProgress(state, providerName, msg as Record<string, unknown>)) {
+                // Progress of one request, by the token the broker gave it: delivered to its client only.
             } else if ((msg as { method?: unknown }).method === "notifications/resources/updated") {
                 // Addressed: only the sessions subscribed to that URI get it.
                 this._routeResourceUpdated(state, providerName, msg as { params?: unknown }, data);
@@ -4134,7 +4207,7 @@ export class WsTunnel implements IBrokerContext {
         console.warn(
             `[broker] provider "${providerName}" sent a response with id ${JSON.stringify(id)}, which matches no request the broker is waiting on; it was dropped. ` +
                 `Either the provider answered with a different id than the one it received (JSON-RPC requires echoing it verbatim, including its type: 1 and "1" are not the same id), ` +
-                `or it answered after the request deadline (providerRequestTimeoutMs). ` +
+                `or it answered after the request deadline (providerRequestTimeoutMs), or it answered a request of a broker that ran before this one. ` +
                 `Further unmatched ids from this slot are not logged.`
         );
     }
@@ -4218,6 +4291,7 @@ export class WsTunnel implements IBrokerContext {
             this._deliverToSink(state, entry.sink, error);
         }
         state.pending.clear();
+        state.taskProgress.clear();
         for (const ic of state.internalClients) ic.onClose?.();
     }
 
@@ -4289,6 +4363,7 @@ export class WsTunnel implements IBrokerContext {
                 ws: null,
                 connectedSinceMs: null,
                 pending: new Map(),
+                taskProgress: new Map(),
                 sseSessions: new Map(),
                 httpSessions: new Map(),
                 wsClients: new Set(),

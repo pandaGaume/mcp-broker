@@ -128,6 +128,22 @@ repository; the changes it needed for this release are listed under
 
 ### Fixed
 
+- **broker** `notifications/progress` reaches only the client whose request it
+  belongs to, over every transport. In a session (Streamable HTTP, WebSocket,
+  SSE, stdio, in process) it was broadcast to every client of the slot with the
+  token its sender chose, so two agents on one page using the same
+  `progressToken` took each other's progress for their own. The provider now
+  receives a token of the broker's (a string) naming the request, as stateless
+  requests already did, and the client gets its own back. Progress of a settled
+  request is dropped, unless it was answered with a task. Batch items and tokens
+  the broker did not give are still broadcast.
+- **broker** An answer a provider sends late, after the broker restarted, no
+  longer reaches another client. Request ids started over at `brk-1` with each
+  broker, so a page that reconnected and finished a call of the previous broker
+  could answer a request of the new one that had the same number. Ids are now
+  `brk-<epoch>-<n>`, the epoch drawn at random by each broker, as they already
+  were with execution limits on. A provider must echo the id verbatim, as
+  before; one that stores it needs room for about 50 characters.
 - **broker** A budget reservation on a resource with declared engineering
   limits is accepted: an `allow-with-constraints` decision reserves like an
   `allow`, and the grant carries `effect` and `obligations.constraints` for the

@@ -79,7 +79,7 @@ Specified in: [protocol.md](../protocol.md), [endpoints.md](../endpoints.md#prov
 ### 2. Slots and routing
 
 - A slot is created on first reference, by a provider or by a client. Clients may connect before the provider exists.
-- Each client request gets a broker-allocated id (`brk-<n>`) on the provider side; the client's own id is restored on the answer. Two clients may both use id `1`.
+- Each client request gets a broker-allocated id (`brk-<epoch>-<n>`, the epoch drawn by each broker at start) on the provider side; the client's own id is restored on the answer. Two clients may both use id `1`.
 - A pending request ends on answer, provider disconnect, caller disconnect, or after `providerRequestTimeoutMs` (60 s).
 - Notifications are broadcast to the slot's clients, except `notifications/resources/updated`, which goes only to sessions subscribed to that exact URI. The broker reference-counts subscriptions: N clients cost the provider one `resources/subscribe`.
 - A provider reconnecting gets the last client `initialize` replayed, then one subscribe per URI.
