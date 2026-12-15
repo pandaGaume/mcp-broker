@@ -61,6 +61,7 @@ export class WsTunnelBuilder {
     private _providerHeartbeatIntervalMs: number | undefined = undefined;
     private _providerTakeover: ProviderTakeoverMode | undefined = undefined;
     private _providerRequestTimeoutMs: number | undefined = undefined;
+    private _slotRetentionMs: number | undefined = undefined;
     private _resourceSubscriptions: Partial<IResourceSubscriptionLimits> | undefined = undefined;
     private _telemetry: IProviderTelemetryOptions | undefined = undefined;
     private _brokerRuntimeTelemetry: IBrokerRuntimeTelemetryOptions | undefined = undefined;
@@ -246,6 +247,17 @@ export class WsTunnelBuilder {
      */
     withProviderRequestTimeout(timeoutMs: number): this {
         this._providerRequestTimeoutMs = timeoutMs;
+        return this;
+    }
+
+    /**
+     * Sets how long a slot nobody uses any more is remembered. Pass `0` to
+     * remember every name until the broker stops.
+     *
+     * @default 600000
+     */
+    withSlotRetention(retentionMs: number): this {
+        this._slotRetentionMs = retentionMs;
         return this;
     }
 
@@ -536,6 +548,7 @@ export class WsTunnelBuilder {
             providerHeartbeatIntervalMs: this._providerHeartbeatIntervalMs,
             providerTakeover: this._providerTakeover,
             providerRequestTimeoutMs: this._providerRequestTimeoutMs,
+            slotRetentionMs: this._slotRetentionMs,
             resourceSubscriptions: this._resourceSubscriptions,
             telemetry: this._telemetry,
             brokerRuntimeTelemetry: this._brokerRuntimeTelemetry,

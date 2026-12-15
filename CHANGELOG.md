@@ -20,6 +20,31 @@ repository; the changes it needed for this release are listed under
 
 ## [Unreleased]
 
+### Security
+
+- **broker** One request could stop the broker process. A frame nesting
+  thousands of lists or objects was parsed and registered as pending, then
+  failed to serialize; when the session ended, or at the request deadline, the
+  broker answered it a second time on an HTTP response already sent, an uncaught
+  `ERR_HTTP_HEADERS_SENT`. Any client able to open a session could do it, and
+  a provider could cause a similar failure on `/providers`. Frames nested beyond
+  512 levels are now refused on every transport, with `-32600` for a request
+  and `-32603` for the caller of a provider that answers one. A request is also
+  serialized before it is registered.
+
+### Fixed
+
+- **broker** Slots nobody uses are forgotten after `slotRetentionMs`
+  (`MCP_BROKER_SLOT_RETENTION_MS`, `withSlotRetention()`, 10 minutes by default,
+  `0` to keep the former behavior). A slot was created by the first client or
+  provider that named it and stayed until the broker stopped. A slot with a
+  provider, a configured upstream, a client, a session, a subscription or a pending
+  request is never forgotten. An HTTP session its client abandoned without
+  `DELETE` still counts as a client. `providers_list` stops listing a
+  forgotten slot.
+- **broker** A provider that takes a slot after all its earlier clients have
+  left is no longer greeted with the last `initialize` of one of them.
+
 ### Added
 
 - **broker** Development authorization, `auth.dev` in the security file: static

@@ -127,6 +127,15 @@ export interface IBrokerConfig {
     providerRequestTimeoutMs?: number;
 
     /**
+     * How long (ms) a slot without provider, client or request is remembered.
+     * `0` remembers every name until the broker stops. Maps to
+     * `MCP_BROKER_SLOT_RETENTION_MS`.
+     *
+     * @default 600000
+     */
+    slotRetentionMs?: number;
+
+    /**
      * Bounds on `resources/subscribe` bookkeeping. Each field maps to an env
      * var: `MCP_BROKER_MAX_SUBSCRIPTIONS_PER_CLIENT` (default 64),
      * `MCP_BROKER_MAX_SUBSCRIPTIONS_PER_SLOT` (default 1024),

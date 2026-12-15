@@ -86,6 +86,7 @@ import {
     type IBrokerRuntimeSnapshot,
     type IProviderTelemetryStats,
 } from "../telemetry/index";
+import { MAX_FRAME_DEPTH, nestsTooDeep } from "./frame.depth";
 import type {
     AllowedOrigins,
     IHttpSession,
@@ -284,6 +285,9 @@ const DEFAULT_CALLER_REF_MAX_AGE_MS = 10 * 60_000;
 /** Default per-request deadline, in ms, for `providerRequestTimeoutMs`. */
 const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 60_000;
 
+/** Default for {@link IWsTunnelOptions.slotRetentionMs}. */
+const DEFAULT_SLOT_RETENTION_MS = 10 * 60_000;
+
 /**
  * RFC 6455 caps a close reason at 123 bytes and `ws` throws a `RangeError`
  * rather than truncating, which would turn a diagnostic into a crash inside a
@@ -317,6 +321,11 @@ function safeDecode(raw: string): string {
 }
 
 /** Parses a frame into a plain JSON object, or `undefined` for anything else. */
+/** The answer to a request nested too deep to be relayed. */
+function deepFrameError(id: string | number): string {
+    return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32600, message: `Invalid Request: JSON nested beyond ${MAX_FRAME_DEPTH} levels` } });
+}
+
 function parseObjectFrame(text: string): Record<string, unknown> | undefined {
     let parsed: unknown;
     try {
@@ -680,6 +689,9 @@ export class WsTunnel implements IBrokerContext {
 
     /** Periodic cleanup of caller references whose request went away without an answer. */
     private _callerRefSweepTimer: NodeJS.Timeout | null = null;
+
+    /** Sweep that forgets unused slots; `null` while stopped or disabled. */
+    private _slotSweepTimer: NodeJS.Timeout | null = null;
 
     /** Optional low-priority provider telemetry queue. */
     private readonly _telemetry: ProviderTelemetryDispatcher | null;
@@ -1336,6 +1348,7 @@ export class WsTunnel implements IBrokerContext {
                 this._startHeartbeat();
                 this._startRequestTimeoutSweep();
                 this._startCallerRefSweep();
+                this._startSlotSweep();
 
                 // Bring the aggregate `_all` slot up before any upstream connects
                 // (a Streamable HTTP upstream opens synchronously on connect()).
@@ -1526,6 +1539,8 @@ export class WsTunnel implements IBrokerContext {
         this._stopHeartbeat();
         this._stopRequestTimeoutSweep();
         this._stopCallerRefSweep();
+        if (this._slotSweepTimer) clearInterval(this._slotSweepTimer);
+        this._slotSweepTimer = null;
         await this._runtimeTelemetry?.stop();
         for (const state of this._providers.values()) for (const entry of state.pending.values()) this._finishRequestTelemetry(entry, "broker-stopped");
         const mdns = this._mdns;
@@ -2012,10 +2027,12 @@ export class WsTunnel implements IBrokerContext {
                 return "";
             }
         }
+        // Written before the request is registered: if this throws, nothing is left waiting.
+        message.id = brokerId;
+        const relayed = JSON.stringify(message);
         state.pending.set(brokerId, { sink, clientId, expiresAt: timeout > 0 ? Date.now() + timeout : 0, ...(callerRef ? { callerRef } : {}) });
         if (requestTelemetry) this._requestTelemetryHandles.set(state.pending.get(brokerId)!, requestTelemetry);
-        message.id = brokerId;
-        return JSON.stringify(message);
+        return relayed;
     }
 
     /**
@@ -2811,7 +2828,17 @@ export class WsTunnel implements IBrokerContext {
                 const session: IHttpSession = { transport, principal: null };
                 state.httpSessions.set(sessionId, session);
 
-                transport.onMessage = (frame: string) => this._fromHttpSession(state, providerName, sessionId, session, frame);
+                transport.onMessage = (frame: string) => {
+                    try {
+                        this._fromHttpSession(state, providerName, sessionId, session, frame);
+                    } catch (error) {
+                        // The endpoint would answer 500 and the transport would keep the
+                        // request, to answer it a second time later. Answer it here, once.
+                        console.error(`[broker] slot "${providerName}": a request could not be relayed: ${(error as Error).message}`);
+                        const id = requestIdOf(frame);
+                        if (id !== undefined) transport.send(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message: "The broker could not relay the request" } }));
+                    }
+                };
 
                 return {
                     // No server to launch: the one serving this session is the
@@ -2960,6 +2987,10 @@ export class WsTunnel implements IBrokerContext {
 
         if (!this._authorizeMcpFrame(providerName, frame, exchange.principal, "http-exchange")) {
             exchange.transport.send(this._policyDeniedPayload(frame));
+            return;
+        }
+        if (nestsTooDeep(frame)) {
+            this._deliverToExchange(state, exchangeId, deepFrameError(id));
             return;
         }
         if (LONG_LIVED_METHODS.has(method)) {
@@ -3587,6 +3618,15 @@ export class WsTunnel implements IBrokerContext {
 
         ws.on("message", (data: Buffer) => {
             const text = data.toString();
+            if (nestsTooDeep(text)) {
+                // The envelope cannot be written again either: only its names are read.
+                const deep = parseObjectFrame(text);
+                const payload = deep?.payload as { id?: unknown; method?: unknown } | undefined;
+                const name = deep?.provider;
+                const state = typeof name === "string" && providerNames.has(name) ? this._providers.get(name) : undefined;
+                if (state && state.ws === ws) this._refuseDeepProviderFrame(state, name as string, payload);
+                return;
+            }
             const envelope = decodeEnvelope(text);
             const wasFirstFrame = firstFrame;
             firstFrame = false;
@@ -3828,7 +3868,36 @@ export class WsTunnel implements IBrokerContext {
         this._sendToProvider(state, providerName, this._trackRequest(state, providerName, data, { type: "ws", socket: client }, principal), principal);
     }
 
+    /**
+     * Drops a frame the broker could not write again. When it answers a
+     * request, its caller gets an error instead of waiting for the deadline.
+     */
+    private _refuseDeepProviderFrame(state: IProviderState, providerName: string, frame: { id?: unknown; method?: unknown } | undefined): void {
+        console.warn(`[broker] provider "${providerName}" sent a frame nested beyond ${MAX_FRAME_DEPTH} levels; it was dropped.`);
+        const id = frame?.id;
+        if ((typeof id !== "string" && typeof id !== "number") || frame?.method !== undefined) return;
+        const entry = state.pending.get(id);
+        if (!entry) return;
+        this._limits?.complete(providerName, String(id));
+        this._finishRequestTelemetry(entry, "response");
+        state.pending.delete(id);
+        this._authority.releaseRef(entry.callerRef);
+        this._deliverToSink(
+            state,
+            entry.sink,
+            JSON.stringify({
+                jsonrpc: "2.0",
+                id: entry.clientId,
+                error: { code: -32603, message: `Provider "${providerName}" answered with JSON nested beyond ${MAX_FRAME_DEPTH} levels` },
+            })
+        );
+    }
+
     private _routeFromProvider(state: IProviderState, providerName: string, data: string, origin: IProviderFrameOrigin): void {
+        if (nestsTooDeep(data)) {
+            this._refuseDeepProviderFrame(state, providerName, parseObjectFrame(data));
+            return;
+        }
         try {
             const msg = JSON.parse(data) as { id?: string | number; method?: unknown; params?: unknown };
 
@@ -4167,6 +4236,51 @@ export class WsTunnel implements IBrokerContext {
         return false;
     }
 
+    /** Whether a client could still hear something on this slot. */
+    private _hasClients(name: string, state: IProviderState): boolean {
+        return (
+            state.wsClients.size + state.sseSessions.size + state.httpSessions.size + state.internalClients.size + state.statelessExchanges.size > 0 ||
+            this._stdioClientProvider === name ||
+            this._subscriptions.hasSubscriptions(name)
+        );
+    }
+
+    /**
+     * Forgets the slots nothing uses any more.
+     *
+     * A slot is created by the first client or provider that names it, and
+     * nothing removed it: a deployment that gives a fresh name to each page
+     * or session, or a stranger who tries names, grew the map for good. A slot
+     * with a provider, a client, a session or a request stays, however quiet.
+     */
+    private _startSlotSweep(): void {
+        const retention = this._options.slotRetentionMs ?? DEFAULT_SLOT_RETENTION_MS;
+        if (retention <= 0) return;
+        this._slotSweepTimer = setInterval(() => this._sweepSlots(retention), Math.max(50, Math.min(60_000, retention / 2)));
+        this._slotSweepTimer.unref?.();
+    }
+
+    private _sweepSlots(retention: number): void {
+        const now = Date.now();
+        for (const [name, state] of this._providers) {
+            if (state.ws || this._upstreams.has(name) || this._loopbackProviders.has(name) || state.pending.size > 0 || this._hasClients(name, state)) {
+                state.lastUsedMs = now;
+                continue;
+            }
+            if (now - state.lastUsedMs < retention) continue;
+            this._providers.delete(name);
+            for (const warned of [
+                this._unmatchedIdWarnedProviders,
+                this._providerRequestWarnedProviders,
+                this._brokerNotificationWarnedProviders,
+                this._nonJsonWarnedProviders,
+                this._invalidUpdateWarnedProviders,
+            ])
+                warned.delete(name);
+            this._emitProviderChanged(name);
+        }
+    }
+
     /** Returns the state for `name`, creating it lazily if it doesn't exist yet. */
     private _getOrCreateProviderState(name: string): IProviderState {
         let state = this._providers.get(name);
@@ -4181,10 +4295,12 @@ export class WsTunnel implements IBrokerContext {
                 internalClients: new Set(),
                 httpEndpoint: null,
                 statelessExchanges: new Map(),
+                lastUsedMs: 0,
             };
             this._providers.set(name, state);
             this._emitProviderChanged(name);
         }
+        state.lastUsedMs = Date.now();
         return state;
     }
 
@@ -4263,6 +4379,11 @@ export class WsTunnel implements IBrokerContext {
      * and prompts only, and answers resources methods with `-32601` itself.
      */
     private _interceptClientFrame(state: IProviderState, providerName: string, frame: string, sink: ResponseSink): boolean {
+        if (nestsTooDeep(frame)) {
+            const id = requestIdOf(frame);
+            if (id !== undefined) this._deliverToSink(state, sink, deepFrameError(id));
+            return true;
+        }
         const connected = this._isProviderConnected(providerName, state);
         // A cheap guard before parsing: with a provider there, almost every frame is none of these.
         if (connected && !frame.includes('"resources/') && !frame.includes('"initialize"') && !frame.includes('"server/discover"')) return false;
@@ -4429,6 +4550,12 @@ export class WsTunnel implements IBrokerContext {
         this._authority.noteSlotConnected(name);
         this._emitProviderChanged(name);
         const state = this._providers.get(name);
+        if (state && !this._hasClients(name, state)) {
+            // Everyone the broker answered alone has left: the new provider must not be
+            // greeted in the name of a client that is no longer there.
+            state.answeredWithoutProvider = false;
+            state.lastInitializeParams = undefined;
+        }
         const announce = state?.answeredWithoutProvider === true;
         if (state) {
             state.answeredWithoutProvider = false;

@@ -291,6 +291,10 @@ Three optional keys. The defaults shown are the built-in ones, so you can delete
 the block entirely; they are spelled out here because when a provider misbehaves
 these are what you tune.
 
+A fourth, `slotRetentionMs` (default 600000), is how long the broker remembers a
+slot that has no provider, client, session or pending request. `0` remembers
+every name until the broker stops.
+
 ### `providerHeartbeatIntervalMs`
 
 How often the broker pings each connected provider socket. A provider that
