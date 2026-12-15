@@ -243,5 +243,7 @@ unallowed origin with `403` and a body of the shape:
 { "error": "invalid_origin", "error_description": "…" }
 ```
 
-A request carrying **no** `Origin` header always passes. WebSocket upgrades are
-not origin-checked at all.
+A request carrying **no** `Origin` header always passes. A WebSocket upgrade,
+client or provider, is refused with `403` the same way, the reason as plain text
+in the body. A page this broker serves on loopback may publish as a provider
+without being listed.

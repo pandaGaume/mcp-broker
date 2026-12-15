@@ -127,11 +127,13 @@ export type WsRouteClassification =
 export type ProviderTakeoverMode = "reject" | "liveness" | "always";
 
 /**
- * How `/<slot>/mcp` decides whether a browser origin may reach it.
+ * How `/<slot>/mcp`, the legacy SSE pair and the WebSocket upgrades decide
+ * whether a browser origin may reach them.
  *
  * - a list of origins, matched exactly against the whole `Origin` header
  * - a `RegExp`, tested against the whole header
- * - a predicate, when the decision needs more than the string
+ * - a predicate, when the decision needs more than the string; it must answer
+ *   `true` at once. A promise or an exception refuses.
  */
 export type AllowedOrigins = readonly string[] | RegExp | { readonly pattern: string; readonly flags?: string } | ((origin: string) => boolean);
 
@@ -407,7 +409,9 @@ export interface IWsTunnelOptions {
 
     /**
      * Browser origins allowed to reach a slot's client endpoints: `/<slot>/mcp`
-     * (Streamable HTTP) and the legacy SSE pair `/<slot>/sse` + `/<slot>/messages`.
+     * (Streamable HTTP) and the legacy SSE pair `/<slot>/sse` + `/<slot>/messages`,
+     * and to open a WebSocket, as a client or as a provider. A page this broker
+     * serves on loopback may publish as a provider without being listed.
      *
      * The MCP specification requires the `Origin` header to be validated,
      * because without it any web page the operator's browser happens to load

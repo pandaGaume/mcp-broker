@@ -284,7 +284,7 @@ it here would look functional and do nothing.
 | `locale` | `string` | `en` | `MCP_BROKER_LOCALE` | BCP-47 tag (`fr`, `fr-CA`, `zh-CN`, ...) |
 | `brokerName` | `string` | package name | (none) | Logical name in `broker_info` output. **Library-only**, see below |
 | `stdioProvider` | `string` | (unset) | `MCP_BROKER_STDIO_PROVIDER` | Bridge stdin/stdout to this slot: your provider's slot (`_all` is deprecated), see below |
-| `allowedOrigins` | `string[]` or `{ pattern, flags? }` | (unset) | `MCP_BROKER_ALLOWED_ORIGINS` | Browser origins allowed on the HTTP client endpoints, see below |
+| `allowedOrigins` | `string[]` or `{ pattern, flags? }` | (unset) | `MCP_BROKER_ALLOWED_ORIGINS` | Browser origins allowed on the HTTP client endpoints and on WebSockets, see below |
 | `providerHeartbeatIntervalMs` | `number` | `30000` | `MCP_BROKER_PROVIDER_HEARTBEAT_MS` | ws-level ping interval on provider sockets. `0` disables |
 | `providerRequestTimeoutMs` | `number` | `60000` | `MCP_BROKER_PROVIDER_REQUEST_TIMEOUT_MS` | Deadline for one provider request. `0` disables |
 | `providerTakeover` | `"reject" \| "liveness" \| "always"` | `"liveness"` | `MCP_BROKER_PROVIDER_TAKEOVER` | What happens when a second provider claims an occupied slot |
@@ -301,14 +301,17 @@ through the programmatic options if you need it, and check the result with
 
 ### `allowedOrigins`
 
-Which browser origins may reach the HTTP client endpoints: `/<slot>/mcp`,
-`/<slot>/sse` and `/<slot>/messages`.
+Which browser origins may reach the broker: the HTTP client endpoints
+`/<slot>/mcp`, `/<slot>/sse` and `/<slot>/messages`, and every WebSocket
+upgrade, the raw client `ws://<host>/<slot>` and both provider endpoints.
 
-Scope, precisely. The check covers those three. It does **not** cover WebSocket
-upgrades, so neither a raw-WS client (`ws://<host>/<slot>`) nor either provider
-endpoint is origin-validated, and `allowedOrigins` is not a substitute for
-authentication. Until this release the legacy SSE pair was not covered either;
-see the changelog's Security section.
+A browser applies no same-origin policy to a WebSocket, so only the broker can
+refuse a foreign page there. One exception: a page this broker serves on loopback
+(`localhost`, `127.0.0.1` or `[::1]`, on the broker's own port and scheme) may
+**publish** as a provider without being listed. Behind a reverse proxy or a mapped
+container port the origin differs, and has to be listed. Anything that sends no
+`Origin` passes, so `allowedOrigins` is not a substitute for authentication.
+Never list `null`: every sandboxed frame of every site sends it.
 
 The MCP specification requires servers to validate the `Origin` header: without
 it, any web page loaded in a browser that can reach the broker is able to drive
@@ -1040,8 +1043,8 @@ than exiting when no browser can be launched (headless boxes, containers).
 `allowedOrigins` is there because the harness is a browser page reaching
 `/<slot>/mcp`, and the broker serving that page does **not** exempt its origin.
 Omit it and every request from the harness comes back `403 invalid_origin`. A
-page that only opens WebSockets does not need it; WebSocket upgrades are not
-origin-checked.
+page that only publishes, and that this broker serves on loopback, does not need
+it.
 
 To open a sub-path rather than the root, give `open` a string. It works with a
 mount at any prefix that covers it, not only a mount at `/`:

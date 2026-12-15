@@ -191,7 +191,7 @@ export interface IBrokerConfig {
     providerTakeover?: "reject" | "liveness" | "always";
 
     /**
-     * Browser origins allowed to reach `/<slot>/mcp`.
+     * Browser origins allowed to reach `/<slot>/mcp` and to open a WebSocket.
      *
      * Absent means no browser origin is accepted: a request carrying an
      * `Origin` header gets `403`, one carrying none (Claude Desktop, MCP

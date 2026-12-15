@@ -283,6 +283,10 @@ envelope for that slot name and the socket stays open.
 - A page served by the broker's own static mount is still a browser origin for
   the purposes of the client-side origin check. Serving the page does not
   exempt it. See `broker://guide/connect-client`.
+- To **publish**, a page served by this broker on loopback needs no setting. From
+  any other origin (a dev server on its own port, a reverse proxy, a LAN address,
+  a webview) the upgrade is refused with HTTP 403 until that exact origin is in
+  `allowedOrigins`. Never list `null`, which every sandboxed frame sends.
 
 ## 10. In Node
 

@@ -86,7 +86,7 @@ and with `--all`, note how the names change:
 | 1 | as above | `ws://host/providers/<slot>` | Neither endpoint. Accepted as a raw-WS **client** of a slot literally named `providers/<slot>`. Nothing ever answers. |
 | 2 | assign `onMessage` **before** `connect()` | connect first, wire second | Works when a client connects to the slot directly, but the provider never appears in `_all`. The broker's `initialize` arrived before the handler existed and the 30s aggregate handshake timed out. Nothing is logged in the page. |
 | 3 | `pagehide` → `transport.close()` | no listener | Reload the tab and the new socket is refused with close code **1008, "slot already connected"**, because the old page's socket is still OPEN. The page looks permanently broken. See `../provider-lifecycle/`. |
-| 4 | `MCP_BROKER_ALLOWED_ORIGINS` includes this page's origin | left unset because "the broker serves the page" | The page loads, the WebSocket connects (upgrades are not origin-checked), and only the client half fails: `403 {"error":"invalid_origin"}`. The identical request from Node succeeds, because Node sends no `Origin`. |
+| 4 | `MCP_BROKER_ALLOWED_ORIGINS` includes this page's origin | left unset because "the broker serves the page" | The page loads, the WebSocket connects (a page this broker serves on loopback may publish without being listed), and only the client half fails: `403 {"error":"invalid_origin"}`. The identical request from Node succeeds, because Node sends no `Origin`. |
 
 ## Failure modes you will actually hit
 

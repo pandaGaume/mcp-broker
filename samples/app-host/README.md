@@ -112,7 +112,7 @@ Being served by the broker does not exempt the page. The config lists both loopb
 "allowedOrigins": ["http://localhost:3400", "http://127.0.0.1:3400"]
 ```
 
-Drop that and the page still loads and still publishes over WebSocket (upgrades are not origin-checked), but any `fetch` from the page to `/<slot>/mcp` comes back `403 {"error":"invalid_origin"}`. This sample does not fetch from the page, so it would appear to work: the failure would only show up the day you add an in-page client. See `../browser-provider/` for that failure demonstrated.
+Drop that and the page still loads and still publishes over WebSocket (a page this broker serves on loopback may), but any `fetch` from the page to `/<slot>/mcp` comes back `403 {"error":"invalid_origin"}`. This sample does not fetch from the page, so it would appear to work: the failure would only show up the day you add an in-page client. See `../browser-provider/` for that failure demonstrated.
 
 ## Going to production with this shape
 

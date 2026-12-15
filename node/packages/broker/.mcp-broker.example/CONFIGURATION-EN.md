@@ -145,8 +145,8 @@ Logical name displayed by the broker introspection tools.
 "allowedOrigins": ["https://app.factory.local", "https://mcp.factory.local"]
 ```
 
-The list of web-page origins allowed to call this broker over HTTP. It is
-checked on `/<slot>/mcp`, `/<slot>/sse` and `/<slot>/messages`.
+The list of web-page origins allowed to reach this broker. It is checked on
+`/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages` and on every WebSocket.
 
 Three rules worth memorizing, because each one surprises somebody:
 
@@ -156,8 +156,9 @@ Three rules worth memorizing, because each one surprises somebody:
 2. **A request with no `Origin` header always passes.** Claude Desktop, the MCP
    Inspector and every server-side SDK send none, which is why the broker
    appears to work perfectly until the first browser tries.
-3. **Being served by this broker exempts nothing.** A page loaded from the `www`
-   mount is still a browser origin and must be listed.
+3. **Being served by this broker does not exempt a page that calls a slot.** A
+   page loaded from the `www` mount is still a browser origin and must be
+   listed. Only a page that publishes a slot, loaded from loopback, needs nothing.
 
 Origins are compared verbatim, so the scheme and the port are part of the value:
 `https://app.factory.local` does not match `http://app.factory.local` or

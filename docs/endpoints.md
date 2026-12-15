@@ -32,9 +32,10 @@ the fix: bare `/provider` with no name (which used to mint a slot named
 spelling for a hierarchical slot name; it aliases to the same slot and stays
 supported.
 
-Neither provider endpoint is origin-checked. WebSocket upgrades carry no
-`Origin` validation at all, so `allowedOrigins` is not a substitute for provider
-authentication.
+Both provider endpoints check `Origin`: one that is neither listed in
+`allowedOrigins` nor a page this broker serves on loopback is refused at the
+handshake with HTTP `403`. A provider that sends no `Origin` always passes, so
+this is not a substitute for provider authentication.
 
 ## Client side (outgoing)
 

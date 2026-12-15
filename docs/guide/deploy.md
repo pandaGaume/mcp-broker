@@ -70,8 +70,9 @@ rejection. The original errno is preserved as `err.cause`.
 
 **Browser app plus broker.** The broker serves the page from a static mount and
 the page publishes a provider over WebSocket. Needs `allowedOrigins` for the
-page's own origin if the page is also an MCP client, and needs provider auth
-OFF, because a browser cannot present the provider secret.
+page's own origin if the page is also an MCP client, or is not loaded from
+loopback, and needs provider auth OFF, because a browser cannot present the
+provider secret.
 
 **Stdio host plus broker plus browser provider.** The host launches the broker
 pinned to the provider's slot; the human opens the page later; the broker pushes

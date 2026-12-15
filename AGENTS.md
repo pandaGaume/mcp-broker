@@ -298,7 +298,7 @@ Released in broker 1.16.0 (1.15.0 and earlier ignore the key). The contract and 
 ## 7. Anti-goals, stated plainly
 
 - `start()` resolving is **not** a connection guarantee, on either side of the tunnel.
-- A `www` static mount does **not** exempt the origin it serves from the origin check. Conversely, the origin check covers the **HTTP** client endpoints only (`/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages`): a WebSocket upgrade carries no origin check at all.
+- A `www` static mount does **not** exempt the origin it serves from the origin check. The check covers the HTTP client endpoints (`/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages`) and every WebSocket upgrade, client and provider. One exception: a page served by this broker on loopback may **publish** (`/provider/<slot>`, `/providers`) without being listed. A page on any other origin, a dev server on another port included, must be listed to publish.
 - `_all` is **deprecated**, **not** automatic, **not** a proxy, and does **not** carry resources.
 - `_broker` routes to **nothing** else.
 - Grammar files (`.mcp-broker/grammars/<userAgent>/<locale>.json`, `MCP_BROKER_LOCALE`) reword the `_broker` tools, resources and templates **only**. Provider tools are relayed as published, on their slot and in `_all`; a provider localizes its own descriptions in its own server.

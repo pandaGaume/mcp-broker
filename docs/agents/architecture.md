@@ -96,7 +96,7 @@ Specified in: [architecture.md](../architecture.md#per-provider-state), [protoco
 | Raw WebSocket | `ws[s]://<host>/<slot>` |
 | stdio bridge | `MCP_BROKER_STDIO_PROVIDER=<slot>`: the provider's own slot, which answers `initialize` before the provider connects (1.14.0). Not `_all`: deprecated |
 
-- A request carrying an `Origin` header is refused (`403 invalid_origin`) unless that exact origin is in `allowedOrigins`. A page served by the broker's own static mount is **not** exempt. A request with no `Origin` (Node, Inspector, SDKs) always passes. WebSocket upgrades are not origin-checked.
+- A request carrying an `Origin` header is refused (`403 invalid_origin`) unless that exact origin is in `allowedOrigins`. A page served by the broker's own static mount is **not** exempt. A request with no `Origin` (Node, Inspector, SDKs) always passes. WebSocket upgrades follow the same rule; only a page this broker serves on loopback may publish as a provider without being listed.
 - Streamable HTTP and SSE sessions never expire: a client that leaves without `DELETE /<slot>/mcp` keeps its session and subscriptions.
 - TLS is the broker's own (`tls` in the config, `MCP_BROKER_TLS_CERT`) or a reverse proxy's; `ws://` becomes `wss://` and `http://` becomes `https://` with nothing else changing.
 
@@ -185,7 +185,7 @@ A declaring provider receives `tools/call` with a caller reference, asks `broker
 - `_broker` routes to nothing.
 - A slot is not declared; an unknown name is an empty slot.
 - `start()` resolving is not a connection guarantee, on either side.
-- A static mount does not exempt its own origin from the origin check; the origin check does not cover WebSocket upgrades.
+- A static mount does not exempt its own origin from the origin check, except to publish as a provider from loopback.
 - Sessions do not expire.
 - The broker is not an identity provider: it validates tokens, it does not issue them.
 - Grammar files reword the `_broker` tools only; provider tools are relayed as published.

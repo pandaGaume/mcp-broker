@@ -229,6 +229,27 @@ repository; the changes it needed for this release are listed under
   frozen). This is how a provider reads the broker's caller reference
   (`request?.meta`). Adapters written without it are unchanged.
 
+### Security
+
+- **broker** Every WebSocket upgrade now checks `Origin`. A browser applies no
+  same-origin policy to a WebSocket, so any page the operator's browser loaded
+  could open `ws://<host>/<slot>` and drive a slot, or publish one through
+  `/provider/<slot>` and `/providers`. A foreign origin is refused at the
+  handshake with HTTP `403`, before any credential is examined. Clients follow
+  `allowedOrigins`, as on the HTTP endpoints; a peer that sends no `Origin` is
+  unchanged. A page this broker serves on loopback still publishes without
+  configuration. **What may need a setting:** a page that publishes from another
+  origin (a dev server on its own port, a reverse proxy, a mapped container port,
+  a LAN address, a webview), a page that opens a raw client WebSocket, and a
+  client that is not a browser but sends an `Origin` (Python's `websocket-client`
+  does by default) must now have their origin in `allowedOrigins`. Never list
+  `null`. A predicate given to `withAllowedOrigins` that throws, or answers
+  anything but `true`, refuses instead of stopping the process.
+- **broker** A request whose path is not valid percent-encoding (`GET /%zz/x`)
+  stopped the process. It needed no credential, and a page of any site could
+  send it. It is now a `404`, and a failure while handling one request answers
+  `500` without touching the others.
+
 ## [1.17.1] - 2026-12-15
 
 Broker 1.17.1: a security correction, upgrading is recommended. One request could

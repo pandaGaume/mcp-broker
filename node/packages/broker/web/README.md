@@ -96,8 +96,9 @@ to `node/packages/broker/web`, this folder.
 `allowedOrigins` is not decoration. `broker-explorer` and `oauth-lab` are MCP
 clients, and a page reaching `/<slot>/mcp`, `/<slot>/sse` or `/<slot>/messages`
 is origin-checked even when the broker itself served that page. Omit the key and
-those demos get `403 invalid_origin`. `provider-tunnel` uses only WebSockets,
-which are not origin-checked, so it works either way.
+those demos get `403 invalid_origin`. `provider-tunnel` only publishes, so it
+needs nothing when this broker serves it on loopback; from a LAN address or
+behind a proxy its origin must be listed too.
 
 Or with environment variables. From a checkout, in `node/packages/broker`:
 
