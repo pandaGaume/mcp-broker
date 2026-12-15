@@ -22,11 +22,6 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
-- **deploy** [`deploy/cloudflare`](deploy/cloudflare/README.md): one broker in a
-  single Cloudflare Container, behind a Worker that checks signed tickets for
-  pages, agents and operations, and adds the provider secret a browser cannot
-  send. `npm run check` drives a deployed broker with many pages and agents,
-  through a silence and through a restart.
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the
@@ -133,25 +128,6 @@ repository; the changes it needed for this release are listed under
 
 ### Fixed
 
-- **broker** The Docker image starts again. It stopped at once with
-  `Cannot find package 're2js'`: npm installs that dependency beside the broker
-  package, a folder the runtime stage did not copy.
-- **broker** `notifications/progress` reaches only the client whose request it
-  belongs to, over every transport. In a session (Streamable HTTP, WebSocket,
-  SSE, stdio, in process) it was broadcast to every client of the slot with the
-  token its sender chose, so two agents on one page using the same
-  `progressToken` took each other's progress for their own. The provider now
-  receives a token of the broker's (a string) naming the request, as stateless
-  requests already did, and the client gets its own back. Progress of a settled
-  request is dropped, unless it was answered with a task. Batch items and tokens
-  the broker did not give are still broadcast.
-- **broker** An answer a provider sends late, after the broker restarted, no
-  longer reaches another client. Request ids started over at `brk-1` with each
-  broker, so a page that reconnected and finished a call of the previous broker
-  could answer a request of the new one that had the same number. Ids are now
-  `brk-<epoch>-<n>`, the epoch drawn at random by each broker, as they already
-  were with execution limits on. A provider must echo the id verbatim, as
-  before; one that stores it needs room for about 50 characters.
 - **broker** A budget reservation on a resource with declared engineering
   limits is accepted: an `allow-with-constraints` decision reserves like an
   `allow`, and the grant carries `effect` and `obligations.constraints` for the
@@ -229,6 +205,12 @@ repository; the changes it needed for this release are listed under
   frozen). This is how a provider reads the broker's caller reference
   (`request?.meta`). Adapters written without it are unchanged.
 
+## [1.18.0] - 2026-12-16
+
+Broker 1.18.0: browser origins are checked on WebSocket upgrades too. A page that
+publishes from another origin than the broker's own loopback address now needs a
+setting, see Security. The provider package remains at 0.6.0.
+
 ### Security
 
 - **broker** Every WebSocket upgrade now checks `Origin`. A browser applies no
@@ -249,6 +231,36 @@ repository; the changes it needed for this release are listed under
   stopped the process. It needed no credential, and a page of any site could
   send it. It is now a `404`, and a failure while handling one request answers
   `500` without touching the others.
+
+### Added
+
+- **deploy** [`deploy/cloudflare`](deploy/cloudflare/README.md): one broker in a
+  single Cloudflare Container, behind a Worker that checks signed tickets for
+  pages, agents and operations, and adds the provider secret a browser cannot
+  send. `npm run check` drives a deployed broker with many pages and agents,
+  through a silence and through a restart.
+
+### Fixed
+
+- **broker** The Docker image starts again. It stopped at once with
+  `Cannot find package 're2js'`: npm installs that dependency beside the broker
+  package, a folder the runtime stage did not copy.
+- **broker** `notifications/progress` reaches only the client whose request it
+  belongs to, over every transport. In a session (Streamable HTTP, WebSocket,
+  SSE, stdio, in process) it was broadcast to every client of the slot with the
+  token its sender chose, so two agents on one page using the same
+  `progressToken` took each other's progress for their own. The provider now
+  receives a token of the broker's (a string) naming the request, as stateless
+  requests already did, and the client gets its own back. Progress of a settled
+  request is dropped, unless it was answered with a task. Batch items and tokens
+  the broker did not give are still broadcast.
+- **broker** An answer a provider sends late, after the broker restarted, no
+  longer reaches another client. Request ids started over at `brk-1` with each
+  broker, so a page that reconnected and finished a call of the previous broker
+  could answer a request of the new one that had the same number. Ids are now
+  `brk-<epoch>-<n>`, the epoch drawn at random by each broker, as they already
+  were with execution limits on. A provider must echo the id verbatim, as
+  before; one that stores it needs room for about 50 characters.
 
 ## [1.17.1] - 2026-12-15
 
