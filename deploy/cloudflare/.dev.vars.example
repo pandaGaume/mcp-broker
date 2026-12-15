@@ -1,0 +1,4 @@
+# Local values for `npm run dev`. Copy to .dev.vars and replace both.
+# node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+TICKET_SECRET=
+PROVIDER_SECRET=

@@ -19,7 +19,9 @@ COPY packages/broker/tsconfig.json packages/broker/tsup.config.ts ./packages/bro
 COPY packages/provider/src ./packages/provider/src
 COPY packages/provider/tsconfig.json packages/provider/tsup.config.ts ./packages/provider/
 RUN npm run build
-RUN npm prune --omit=dev
+# npm installs some of the broker's dependencies beside it rather than at the
+# root, depending on the lockfile: the runtime stage needs both folders.
+RUN npm prune --omit=dev && mkdir -p packages/broker/node_modules
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production \
@@ -31,6 +33,7 @@ COPY --from=plugins /opt/mcp-broker-plugins /opt/mcp-broker-plugins
 COPY --from=build /build/package.json ./package.json
 COPY --from=build /build/node_modules ./node_modules
 COPY --from=build /build/packages/broker/package.json ./packages/broker/package.json
+COPY --from=build /build/packages/broker/node_modules ./packages/broker/node_modules
 COPY --from=build /build/packages/broker/dist ./packages/broker/dist
 COPY --from=build /build/packages/provider/package.json ./packages/provider/package.json
 COPY --from=build /build/packages/provider/dist ./packages/provider/dist

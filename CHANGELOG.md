@@ -22,6 +22,11 @@ repository; the changes it needed for this release are listed under
 
 ### Added
 
+- **deploy** [`deploy/cloudflare`](deploy/cloudflare/README.md): one broker in a
+  single Cloudflare Container, behind a Worker that checks signed tickets for
+  pages, agents and operations, and adds the provider secret a browser cannot
+  send. `npm run check` drives a deployed broker with many pages and agents,
+  through a silence and through a restart.
 - **broker** Development authorization, `auth.dev` in the security file: static
   bearer tokens, one per caller, read from the environment variables the file
   names and bound to user, group, service or client subjects, in front of the
@@ -128,6 +133,9 @@ repository; the changes it needed for this release are listed under
 
 ### Fixed
 
+- **broker** The Docker image starts again. It stopped at once with
+  `Cannot find package 're2js'`: npm installs that dependency beside the broker
+  package, a folder the runtime stage did not copy.
 - **broker** `notifications/progress` reaches only the client whose request it
   belongs to, over every transport. In a session (Streamable HTTP, WebSocket,
   SSE, stdio, in process) it was broadcast to every client of the slot with the
