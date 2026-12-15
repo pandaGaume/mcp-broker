@@ -83,7 +83,7 @@ this is why.
 | `MCP_BROKER_HOST` | `0.0.0.0` | bind interface; `127.0.0.1` keeps it local |
 | `MCP_BROKER_CONFIG` | unset | path to a JSON config file |
 | `MCP_BROKER_LOCALE` | `en` | locale for the `_broker` tool descriptions |
-| `MCP_BROKER_ALLOWED_ORIGINS` | unset | comma-separated browser origins for `/<slot>/mcp` |
+| `MCP_BROKER_ALLOWED_ORIGINS` | unset | comma-separated browser origins for the client endpoints and WebSockets |
 | `MCP_BROKER_TLS_CERT` / `_KEY` | unset | PEM paths; both set means HTTPS and WSS |
 | `MCP_BROKER_PROTOCOL` | auto | force `http` or `https` |
 | `MCP_BROKER_WWW_DIR` | unset | serve this directory at `/` |

@@ -49,7 +49,11 @@ export default {
 
         const headers = new Headers(request.headers);
         for (const name of ["host", "authorization", "cookie", "x-provider-token"]) headers.delete(name);
-        if (route.kind === "page") headers.set("x-provider-token", env.PROVIDER_SECRET);
+        if (route.kind === "page") {
+            // Checked above against PAGE_ORIGINS. The broker has no list here and would refuse it.
+            headers.delete("origin");
+            headers.set("x-provider-token", env.PROVIDER_SECRET);
+        }
         return broker.fetch(new Request(`http://broker${route.path}`, { method: request.method, headers, body: request.body, signal: request.signal }));
     },
 } satisfies ExportedHandler<Env>;

@@ -193,8 +193,9 @@ Stated explicitly, because each of these has cost an integrator time:
   of providers that asked to join, and returns `-32601` for everything else.
 - **`_broker` is not a route to other slots.** It is introspection only.
 - **A static mount does not exempt the origin it serves.** The origin check on
-  the HTTP client endpoints applies to a page the broker itself serves. The
-  check does not extend to WebSocket upgrades at all, in either direction.
+  the client endpoints, HTTP and WebSocket, applies to a page the broker itself
+  serves. Provider upgrades are checked too, and there a page this broker serves
+  on loopback passes without being listed.
 - **`start()` is not a connection guarantee**, on either side. On the provider
   side it resolves when the transport reports itself open; a broker refusal
   arrives afterwards as a WebSocket close with code 1008. On the broker side it

@@ -462,9 +462,25 @@ function registrationAsksForAggregate(payload: unknown): boolean {
  * flag keeps `lastIndex` between calls and would otherwise accept and refuse
  * the same origin in turn.
  */
+/** Text a caller chose, fit for one line of log: quoted, short, no control character. */
+function shownInLog(text: string): string {
+    return JSON.stringify(text.slice(0, 200)).replace(/[\u007f-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 function originPredicate(allowed: AllowedOrigins | undefined): (origin: string) => boolean {
     if (!allowed) return () => false;
-    if (typeof allowed === "function") return allowed;
+    if (typeof allowed === "function") {
+        // The header is the caller's to choose, `null` included: a predicate that
+        // cannot read it refuses it, rather than taking the process down.
+        return (origin) => {
+            try {
+                return allowed(origin) === true;
+            } catch (err) {
+                console.warn(`[broker] the allowedOrigins predicate threw on ${shownInLog(origin)}, refused:`, err);
+                return false;
+            }
+        };
+    }
     if (allowed instanceof RegExp) {
         const regex = compileRegex(allowed.source, allowed.flags);
         return (origin) => regex.matcher(origin).find();
@@ -1285,7 +1301,17 @@ export class WsTunnel implements IBrokerContext {
      */
     start(): Promise<void> {
         return new Promise<void>((resolve, reject) => {
-            const handler = (req: IncomingMessage, res: ServerResponse) => this._handleHttp(req, res);
+            const handler = (req: IncomingMessage, res: ServerResponse): void => {
+                try {
+                    this._handleHttp(req, res);
+                } catch (err) {
+                    // One request, whatever it holds, never takes the process and
+                    // every other slot down with it.
+                    console.error(`[broker] ${req.method} ${shownInLog(req.url ?? "")} failed:`, err);
+                    if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+                    res.end(JSON.stringify({ error: "server_error" }));
+                }
+            };
             this._httpServer = this._options.tls ? https.createServer({ cert: this._options.tls.cert, key: this._options.tls.key }, handler) : http.createServer(handler);
             // Disable perMessageDeflate: payloads may be large base64-encoded blobs
             // (snapshots, images) that are already compressed. Deflating them wastes
@@ -2452,14 +2478,7 @@ export class WsTunnel implements IBrokerContext {
         if (this._allowedOrigins(origin)) return true;
 
         const endpoint = kind === "sse-connect" ? `/${providerName}${this._options.ssePath ?? "/sse"}` : `/${providerName}${this._options.messagesPath ?? "/messages"}`;
-        const configured = this._options.allowedOrigins !== undefined;
-        const description = configured
-            ? `Origin "${origin}" is not allowed to reach "${endpoint}". It is compared verbatim against the configured allowedOrigins, so a different scheme, port or a trailing slash does not match. ` +
-              `Add the exact origin the browser sends (MCP_BROKER_ALLOWED_ORIGINS, the \`allowedOrigins\` config key, or WsTunnelBuilder.withAllowedOrigins).`
-            : `Origin "${origin}" is refused because no browser origin is allowed: \`allowedOrigins\` is unset, and the default is closed. ` +
-              `A page served by this broker is not exempt, its origin has to be listed too. ` +
-              `Set MCP_BROKER_ALLOWED_ORIGINS (the \`allowedOrigins\` config key, or WsTunnelBuilder.withAllowedOrigins) to "${origin}" to open it, and only then.`;
-
+        const description = this._originRefusal(origin, endpoint);
         console.warn(`[broker] refused SSE request on "${endpoint}": ${description}`);
         res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify({ error: "invalid_origin", error_description: description }));
@@ -2467,16 +2486,61 @@ export class WsTunnel implements IBrokerContext {
     }
 
     /**
+     * Whether a WebSocket upgrade carrying this `Origin` may go on.
+     *
+     * Browsers apply no same-origin policy to a WebSocket: any page may open
+     * one to this machine, and only the server can refuse it. Without this
+     * check a page could drive a slot, or publish one of its own.
+     *
+     * Clients follow `allowedOrigins`, as on the HTTP endpoints. A provider may
+     * also come from a page this broker serves on loopback: that is how a page
+     * publishes its tools, and it needed no configuration until now.
+     *
+     * "Served by this broker" is read from both headers: each must name loopback
+     * on this very port. `Origin` alone would admit a page of another machine's
+     * own `localhost`; `Origin` equal to `Host` would admit a page whose DNS name
+     * was rebound to this machine. Another server on the same port of another
+     * loopback address is not told apart.
+     */
+    private _wsOriginAllowed(origin: string, host: string | undefined, provider: boolean): boolean {
+        if (this._allowedOrigins(origin)) return true;
+        if (!provider) return false;
+        const address = this._httpServer?.address();
+        if (!address || typeof address === "string") return false;
+        const scheme = this._options.tls ? "https" : "http";
+        const port = address.port === (this._options.tls ? 443 : 80) ? "" : `:${address.port}`;
+        const own = ["localhost", "127.0.0.1", "[::1]"].map((name) => `${name}${port}`);
+        return own.some((name) => origin === `${scheme}://${name}`) && own.includes(host?.toLowerCase() ?? "");
+    }
+
+    /** Why an origin was refused, and what to set when it should not have been. */
+    private _originRefusal(origin: string, endpoint: string, provider = false): string {
+        const own = provider
+            ? "Only a page this broker serves on loopback may publish without being listed. "
+            : "A page served by this broker is not exempt, its origin has to be listed too. ";
+        return this._options.allowedOrigins !== undefined
+            ? `Origin "${origin}" is not allowed to reach "${endpoint}". It is compared verbatim against the configured allowedOrigins, so a different scheme, port or a trailing slash does not match. ` +
+                  `Add the exact origin the browser sends (MCP_BROKER_ALLOWED_ORIGINS, the \`allowedOrigins\` config key, or WsTunnelBuilder.withAllowedOrigins).`
+            : `Origin "${origin}" is refused because no browser origin is allowed: \`allowedOrigins\` is unset, and the default is closed. ` +
+                  own +
+                  `Set MCP_BROKER_ALLOWED_ORIGINS (the \`allowedOrigins\` config key, or WsTunnelBuilder.withAllowedOrigins) to "${origin}" to open it, and only then.`;
+    }
+
+    /**
      * Parses `/<providerName>/<endpoint>` from a URL path.
-     * Returns `null` if the URL does not match this two-segment pattern.
+     * Returns `null` if the URL does not match this two-segment pattern, or is
+     * not valid percent-encoding: `/%zz/x` names no slot.
      */
     private _parseProviderRoute(rawUrl: string): { providerName: string; endpoint: string } | null {
         const parts = rawUrl.split("/").filter(Boolean);
         if (parts.length !== 2) return null;
-        const providerName = decodeURIComponent(parts[0]);
-        const endpoint = decodeURIComponent(parts[1]);
-        if (!providerName || !endpoint) return null;
-        return { providerName, endpoint };
+        try {
+            const providerName = decodeURIComponent(parts[0]);
+            const endpoint = decodeURIComponent(parts[1]);
+            return providerName && endpoint ? { providerName, endpoint } : null;
+        } catch {
+            return null;
+        }
     }
 
     /**
@@ -2601,6 +2665,8 @@ export class WsTunnel implements IBrokerContext {
      *
      * - Paths that cannot work are refused with `400` and the full reason as the
      *   response body (see {@link _classifyWsRoute}).
+     * - A browser origin that is not allowed is refused with `403` (see
+     *   {@link _wsOriginAllowed}).
      * - **Raw MCP clients** (`/<slot>`) are gated by the OAuth 2.1 resource
      *   server ({@link _authGuard}) with the RFC 9728 `WWW-Authenticate` challenge.
      * - **Providers** (`/provider/<slot>`, `/providers`) are gated by the
@@ -2625,6 +2691,16 @@ export class WsTunnel implements IBrokerContext {
                 // carries the same diagnosis on the server side.
                 console.warn(`[broker] ws upgrade REFUSED path="${url}": ${route.detail}`);
                 cb(false, 400, route.detail);
+                return;
+            }
+
+            // Before any credential is looked at: a browser attaches its cookies
+            // whatever page opens the socket. `info.origin` also covers the header
+            // that version 8 of the protocol used.
+            const origin = info.origin || info.req.headers.origin;
+            if (origin && !this._wsOriginAllowed(origin, info.req.headers.host, route.role !== "client")) {
+                console.warn(`[broker] ws upgrade REFUSED path=${shownInLog(url)}: origin ${shownInLog(origin)} is not allowed`);
+                cb(false, 403, this._originRefusal(origin, url, route.role !== "client"), { "Content-Type": "text/plain; charset=utf-8" });
                 return;
             }
 
@@ -2666,7 +2742,7 @@ export class WsTunnel implements IBrokerContext {
                 cb(true);
                 return;
             }
-            const slot = decodeURIComponent(url.replace(/^\//, "").split("?")[0]);
+            const slot = route.slot;
             void guard.authorize(info.req, slot).then(
                 (principal) => {
                     // Stash the principal so _onClientConnect can bind it to the socket.

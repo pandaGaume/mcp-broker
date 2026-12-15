@@ -176,10 +176,12 @@ but non-matching, and states the comparison rule, so the usual causes (a
 trailing slash, `http` against a TLS broker, a missing port) are readable off
 the response.
 
-The **WebSocket** endpoints carry no origin check at all: `ws://<host>/<slot>`
-and the two provider paths are gated by authorization and by provider auth,
-never by `Origin`. Do not treat a working WebSocket as evidence that the same
-page's HTTP requests will pass.
+**WebSocket** upgrades follow the same rule: `ws://<host>/<slot>` and the two
+provider paths refuse a foreign `Origin` with HTTP 403 at the handshake, the
+reason as plain text. A browser shows its page no status, only a failed socket:
+read the broker's log. One exception: a page this broker serves on loopback may
+publish as a provider without being listed. Do not treat its working provider
+socket as evidence that the same page's HTTP requests will pass.
 
 ## 5. Authorization
 

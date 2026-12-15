@@ -47,7 +47,7 @@ const env = {
     // origin check on `/<slot>/mcp`, `/<slot>/sse` and `/<slot>/messages`. The
     // check compares the request's `Origin` header against this list verbatim.
     // Leave the list unset and NO browser origin passes, so the page loads, the
-    // WebSocket provider connects (WebSocket upgrades are not origin-checked),
+    // WebSocket provider connects (a page this broker serves on loopback may publish),
     // and only the client half fails, with 403 invalid_origin. That asymmetry is
     // what makes it confusing to diagnose from the page alone.
     //

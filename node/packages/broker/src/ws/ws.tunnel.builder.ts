@@ -175,12 +175,13 @@ export class WsTunnelBuilder {
     }
 
     /**
-     * Allows browser origins to reach `/<slot>/mcp`.
+     * Allows browser origins to reach `/<slot>/mcp` and to open a WebSocket.
      *
      * Without this call no browser origin is accepted, which is the safe
      * default: a request carrying an `Origin` is refused with `403`, while one
      * carrying none (any non-browser client) always passes. Call it only when a
-     * web page really has to talk to the broker over HTTP.
+     * web page really has to talk to the broker. A page this broker serves on
+     * loopback may publish as a provider without it.
      *
      * @example
      * ```typescript

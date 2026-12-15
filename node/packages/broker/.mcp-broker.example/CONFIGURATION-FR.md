@@ -150,8 +150,9 @@ Nom logique affiché par les outils d'introspection du broker.
 "allowedOrigins": ["https://app.factory.local", "https://mcp.factory.local"]
 ```
 
-La liste des origines de pages web autorisées à appeler ce broker en HTTP. Elle
-est vérifiée sur `/<slot>/mcp`, `/<slot>/sse` et `/<slot>/messages`.
+La liste des origines de pages web autorisées à atteindre ce broker. Elle est
+vérifiée sur `/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages` et sur chaque
+WebSocket.
 
 Trois règles à retenir, parce que chacune surprend quelqu'un :
 
@@ -162,8 +163,10 @@ Trois règles à retenir, parce que chacune surprend quelqu'un :
 2. **Une requête sans en-tête `Origin` passe toujours.** Claude Desktop,
    l'Inspector MCP et tous les SDK côté serveur n'en envoient pas : c'est
    pourquoi tout semble parfait jusqu'au premier navigateur.
-3. **Être servie par ce broker n'exempte de rien.** Une page chargée depuis le
-   montage `www` reste une origine navigateur et doit figurer dans la liste.
+3. **Être servie par ce broker n'exempte pas une page qui appelle un slot.** Une
+   page chargée depuis le montage `www` reste une origine navigateur et doit
+   figurer dans la liste. Seule une page qui publie un slot, chargée en local
+   (loopback), n'a besoin de rien.
 
 La comparaison est littérale : le schéma et le port font partie de la valeur.
 `https://app.factory.local` ne correspond ni à `http://app.factory.local` ni à

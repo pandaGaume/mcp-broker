@@ -153,7 +153,7 @@ This table is complete: it lists every `MCP_BROKER_*` variable the CLI reads.
 | `MCP_BROKER_PORT` | `3000` | TCP port to listen on |
 | `MCP_BROKER_HOST` | `0.0.0.0` | Interface to bind |
 | `MCP_BROKER_LOCALE` | `en` | BCP-47 tag driving the `_broker` tool descriptions |
-| `MCP_BROKER_ALLOWED_ORIGINS` | (unset) | Comma-separated browser origins allowed on the client endpoints. **Unset means no browser origin passes.** See below |
+| `MCP_BROKER_ALLOWED_ORIGINS` | (unset) | Comma-separated browser origins allowed on the client endpoints and on WebSockets. **Unset means no browser origin passes**, except a page this broker serves on loopback that publishes. See below |
 | `MCP_BROKER_PROVIDER_PATH` | `/provider` | Prefix for dedicated provider WS connections (`DirectTransport`, plain frames) |
 | `MCP_BROKER_PROVIDERS_PATH` | `/providers` | Exact path for multiplexed provider WS connections (`MultiplexTransport`, envelopes) |
 | `MCP_BROKER_CLIENT_PATH` | `/` | Prefix for raw WS clients |
@@ -200,9 +200,17 @@ MCP_BROKER_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
 Match the scheme, host and port exactly as the browser sends them. If the broker
 runs with TLS, the origin is `https://`, not `http://`.
 
-Scope, precisely: the check covers the three **HTTP** client endpoints. A raw
-WebSocket upgrade (`ws://<host>/<slot>`) and both provider endpoints are not
-origin-checked, so `allowedOrigins` is not a substitute for authentication.
+Scope, precisely: the check covers the three HTTP client endpoints and every
+WebSocket upgrade, the raw client (`ws://<host>/<slot>`) and both provider
+endpoints. One exception: a page this broker serves on loopback
+(`http://localhost:3000`) may **publish** without being listed. A page on any
+other origin, a dev server on another port included, must be listed. Anything
+that sends no `Origin` passes, so this is not a substitute for authentication.
+
+Some clients that are not browsers send an `Origin` on their own, Python's
+`websocket-client` among them: list it, or turn it off there
+(`suppress_origin=True`). Never list `null`: every sandboxed frame of every site
+sends it.
 
 Full reference, including the regular-expression form and the
 `withAllowedOrigins` predicate, in [docs/config.md](https://github.com/pandaGaume/mcp-broker/blob/main/node/packages/broker/docs/config.md#allowedorigins).
@@ -680,9 +688,8 @@ npx @cyanmycelium/mcp-broker
 
 `MCP_BROKER_ALLOWED_ORIGINS` is there because a page that reaches a slot over
 **HTTP** (`/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages`) is origin-checked,
-and the broker serving the page does not exempt it. A page that uses only
-WebSocket transports does not need it: WebSocket upgrades carry no origin check
-at all, which is worth knowing in both directions.
+and the broker serving the page does not exempt it. A page that only publishes,
+and that this broker serves on loopback, does not need it.
 
 ## Interactive OAuth demo
 

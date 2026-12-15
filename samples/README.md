@@ -75,7 +75,7 @@ A slot holds one provider socket. A reload whose predecessor's socket is still O
 
 ### 4. A page the broker serves is still a browser origin
 
-`/<slot>/mcp`, `/<slot>/sse` and `/<slot>/messages` compare the `Origin` header against `allowedOrigins` **verbatim**. With no list configured, no browser origin passes. Serving the page from the broker's own mount grants nothing. A request carrying no `Origin` (Node, MCP Inspector, any server-side SDK) always passes, which is why this fails only in the browser and looks like a slot problem.
+`/<slot>/mcp`, `/<slot>/sse`, `/<slot>/messages` and WebSocket upgrades compare the `Origin` header against `allowedOrigins` **verbatim**. With no list configured, no browser origin passes. Serving the page from the broker's own mount grants one thing: publishing, from loopback. A request carrying no `Origin` (Node, MCP Inspector, any server-side SDK) always passes, which is why this fails only in the browser and looks like a slot problem.
 
 `http://localhost:3000` is not `http://127.0.0.1:3000`, and neither is `https://localhost:3000`.
 

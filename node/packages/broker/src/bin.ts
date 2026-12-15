@@ -108,7 +108,8 @@ function printHelp(): void {
             `                              before its provider connects; "_all" is deprecated)\n` +
             `  MCP_BROKER_LOCALE           Locale for _broker tool descriptions (default en)\n` +
             `  MCP_BROKER_ALLOWED_ORIGINS  Comma-separated browser origins allowed on /<slot>/mcp,\n` +
-            `                              /<slot>/sse and /<slot>/messages (default: none pass)\n` +
+            `                              /<slot>/sse, /<slot>/messages and WebSockets (default:\n` +
+            `                              none but a page of this broker that publishes on loopback)\n` +
             `  MCP_BROKER_PLUGINS_DIR      Directory of installed plugin packages\n` +
             `  MCP_BROKER_WWW_DIR          Serve this directory at "/"\n` +
             `  MCP_BROKER_BUNDLE_DIR       Serve this directory at "/bundle"\n` +
@@ -790,7 +791,7 @@ async function main(): Promise<void> {
     // as provider-only, and `clientPath` reached the router and nothing else,
     // which is the same defect `paths.sse` had.
     console.log(`🔗  Client WS (raw)       ${wsScheme}://localhost:${port}${clientPath === "/" ? "/" : clientPath}<name>`);
-    console.log(`                          bare JSON-RPC frames, no session layer; not origin-checked`);
+    console.log(`                          bare JSON-RPC frames, no session layer`);
     console.log(`🧩  Reserved slots        ${BROKER_AGGREGATE_NAME}: deprecated (1.16.0) aggregate; connect to each slot instead`);
     console.log(`                          ${BROKER_PROVIDER_NAME}: broker_info, providers_list, provider_status, broker_guide, broker_diagnose`);
     if (mountedPrefixes.length > 0) {
@@ -820,9 +821,9 @@ async function main(): Promise<void> {
         );
     }
     console.log(`🌍  Browser origins       ${describeAllowedOrigins()}`);
-    console.log(`                          enforced on /<name>/${mcpSuffix}, /<name>/${sseSuffix} and /<name>/${messagesSuffix}`);
+    console.log(`                          enforced on /<name>/${mcpSuffix}, /<name>/${sseSuffix}, /<name>/${messagesSuffix} and WebSockets`);
     if (!allowedOrigins) {
-        console.log(`                          a page this broker serves is refused too, list its origin to admit it`);
+        console.log(`                          a page this broker serves may publish from loopback; to call a slot, list its origin`);
     }
     console.log(`📈  Provider telemetry    ${otlpTracesEndpoint ? `OTLP/HTTP to ${otlpTracesEndpoint}` : "disabled"}`);
     console.log(hr);
